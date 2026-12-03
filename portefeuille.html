@@ -1,0 +1,428 @@
+<!DOCTYPE html>
+<html lang="fr" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Stock-Ing — mon portefeuille</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23f7f5f0'/%3E%3Crect x='9' y='9' width='14' height='14' fill='%2315594a' transform='rotate(45 16 16)'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,300..700;1,6..72,300..500&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  --paper:oklch(0.975 0.006 85); --card:#ffffff; --sunk:oklch(0.955 0.006 85);
+  --ink:oklch(0.29 0.030 40); --ink-2:oklch(0.46 0.020 50); --ink-3:oklch(0.615 0.015 60);
+  --rule:oklch(0.895 0.008 80); --rule-2:oklch(0.935 0.006 80);
+  --accent:oklch(0.40 0.058 165); --accent-2:oklch(0.52 0.055 165); --accent-soft:oklch(0.955 0.018 165);
+  --pass:oklch(0.50 0.058 160); --warn:oklch(0.635 0.085 68); --neg:oklch(0.50 0.095 30);
+  --pass-bg:oklch(0.95 0.03 160); --neg-bg:oklch(0.95 0.025 30); --warn-bg:oklch(0.96 0.035 80);
+  --mono:'IBM Plex Mono',ui-monospace,Menlo,monospace; --serif:'Newsreader',Georgia,serif;
+}
+:root[data-theme="dark"]{
+  --paper:oklch(0.185 0.008 70); --card:oklch(0.225 0.009 70); --sunk:oklch(0.205 0.008 70);
+  --ink:oklch(0.935 0.010 80); --ink-2:oklch(0.755 0.012 72); --ink-3:oklch(0.585 0.012 72);
+  --rule:oklch(0.325 0.010 72); --rule-2:oklch(0.275 0.010 72);
+  --accent:oklch(0.72 0.085 165); --accent-2:oklch(0.63 0.075 165); --accent-soft:oklch(0.275 0.030 165);
+  --pass:oklch(0.70 0.080 160); --warn:oklch(0.775 0.090 72); --neg:oklch(0.68 0.110 30);
+  --pass-bg:oklch(0.27 0.03 160); --neg-bg:oklch(0.27 0.03 30); --warn-bg:oklch(0.28 0.03 80);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--paper);color:var(--ink);font-family:var(--serif);font-size:16px;line-height:1.5;-webkit-font-smoothing:antialiased}
+input,button,select{font-family:inherit;color:inherit;font-size:inherit}
+a{color:var(--accent);text-decoration:none}
+.num,.mono{font-family:var(--mono);font-variant-numeric:tabular-nums}
+.lbl{font-family:var(--mono);font-size:10.5px;letter-spacing:.09em;text-transform:uppercase;color:var(--ink-3)}
+.hd{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:18px;height:58px;padding:0 20px;background:var(--card);border-bottom:1px solid var(--rule)}
+.brand{display:flex;align-items:center;gap:10px;color:var(--ink)}
+.brand i{width:15px;height:15px;background:var(--accent);transform:rotate(45deg);display:block}
+.brand span{font-size:21px;font-weight:500}
+.nav{display:flex;gap:2px}
+.nav a{height:30px;line-height:28px;padding:0 12px;border:1px solid transparent;border-radius:3px;font-size:14px;color:var(--ink-3);white-space:nowrap}
+.nav a.on{background:var(--sunk);border-color:var(--rule);color:var(--ink)}
+.hstat{font-family:var(--mono);font-size:11px;color:var(--ink-3);white-space:nowrap;margin-left:auto}
+.tbtn{width:30px;height:30px;border:1px solid var(--rule);border-radius:3px;background:var(--card);cursor:pointer}
+main{max-width:1180px;margin:0 auto;padding:22px 20px 60px}
+h1{font-size:30px;font-weight:400;letter-spacing:-.01em}
+h2{font-size:20px;font-weight:400;margin:0 0 10px}
+.sub{color:var(--ink-2);font-size:15px;margin:2px 0 16px;max-width:90ch}
+.top{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:10px;margin-bottom:6px}
+.btn{height:32px;padding:0 12px;border:1px solid var(--rule);border-radius:3px;background:var(--card);cursor:pointer;font-size:14px;white-space:nowrap}
+.btn:hover{border-color:var(--ink-3)}
+.btn.pri{background:var(--accent);border-color:var(--accent);color:var(--paper)}
+.linkbtn{background:none;border:0;color:var(--accent);cursor:pointer;font-size:13px}
+.alert{border:1px solid var(--neg);border-left-width:3px;background:var(--neg-bg);padding:10px 14px;margin-bottom:14px;font-size:14px}
+.info{border:1px solid var(--rule);border-left:3px solid var(--warn);background:var(--warn-bg);padding:10px 14px;margin:0 0 14px;font-size:14px}
+.card{background:var(--card);border:1px solid var(--rule);padding:16px 18px;margin-bottom:16px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px;margin:12px 0 10px}
+.kpi{background:var(--card);border:1px solid var(--rule);padding:10px 12px;position:relative}
+.kpi b{display:block;font-family:var(--mono);font-size:21px;font-weight:500;font-variant-numeric:tabular-nums;margin-top:2px}
+.kpi small{display:block;font-size:12px;color:var(--ink-3);line-height:1.3}
+.kpi .x{position:absolute;top:4px;right:6px;background:none;border:0;color:var(--ink-3);cursor:pointer;font-size:13px}
+.pos{color:var(--pass)} .neg{color:var(--neg)}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 4px}
+.chip{height:28px;padding:0 10px;border:1px solid var(--rule);border-radius:3px;background:var(--card);font-size:13px;cursor:pointer;color:var(--ink-2)}
+.chip.on{background:var(--sunk);border-color:var(--ink-3);color:var(--ink)}
+.grid2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px}
+@media(max-width:860px){.grid2{grid-template-columns:minmax(0,1fr)}}
+.donut{display:flex;gap:18px;align-items:center;flex-wrap:wrap}
+.donut svg{width:210px;height:210px;flex:none}
+.donut svg text{font-family:var(--mono);fill:var(--ink)}
+.leg{flex:1;min-width:200px;font-size:14px}
+.leg div{display:flex;align-items:center;gap:8px;padding:4px 0;border-bottom:1px solid var(--rule-2)}
+.leg i{width:11px;height:11px;border-radius:2px;flex:none}
+.leg span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.leg b{font-family:var(--mono);font-weight:500;font-size:13px}
+.leg em{font-style:normal;font-family:var(--mono);font-size:12px;color:var(--ink-3);width:84px;text-align:right}
+.tw{overflow-x:auto;background:var(--card);border:1px solid var(--rule)}
+table{border-collapse:collapse;width:100%;font-size:13.5px}
+th{background:var(--sunk);text-align:right;font-family:var(--mono);font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-3);font-weight:500;padding:8px;border-bottom:1px solid var(--rule);white-space:nowrap;cursor:pointer}
+th:first-child,td:first-child{text-align:left}
+td{padding:7px 8px;border-bottom:1px solid var(--rule-2);text-align:right;font-family:var(--mono);font-variant-numeric:tabular-nums;white-space:nowrap}
+td.co{font-family:var(--serif);font-size:14.5px}
+td.co a{color:var(--ink)} td.co a:hover{color:var(--accent)}
+td.co small{display:block;font-family:var(--mono);font-size:11px;color:var(--ink-3)}
+.cow{display:flex;align-items:center;min-width:190px}
+.wbar{height:3px;background:var(--rule-2);margin-top:3px;min-width:60px}
+.wbar div{height:3px;background:var(--accent-2)}
+tfoot td{font-weight:500;background:var(--sunk)}
+.act button{background:none;border:0;cursor:pointer;color:var(--ink-3);font-size:14px;padding:0 4px}
+.act button:hover{color:var(--ink)}
+.L{display:inline-block;width:17px;height:17px;line-height:16px;text-align:center;font-size:10.5px;border-radius:2px;margin-left:2px;color:#fff;font-family:var(--mono)}
+.L.A{background:var(--pass)} .L.B{background:var(--accent-2)} .L.C{background:var(--warn)} .L.D{background:var(--ink-2)}
+.tag{display:inline-block;font-family:var(--mono);font-size:10px;padding:0 5px;border:1px solid var(--rule);border-radius:2px;margin-left:4px;color:var(--ink-3)}
+.lg{display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:5px;background:#fff;border:1px solid var(--rule);overflow:hidden;margin-right:9px;flex:none}
+.lg img{width:100%;height:100%;object-fit:contain}
+.lg.ini{background:var(--accent-soft);color:var(--accent);font-family:var(--mono);font-size:10px;font-weight:600}
+.empty{text-align:center;padding:34px 16px;color:var(--ink-2)}
+.empty p{margin-bottom:12px}
+.f{display:grid;grid-template-columns:120px minmax(0,1fr);gap:8px 10px;align-items:center;font-size:14px;margin:10px 0}
+.f input,.f select{height:32px;border:1px solid var(--rule);border-radius:3px;background:var(--sunk);padding:0 8px;width:100%;font-family:var(--mono);font-size:13.5px}
+.err{color:var(--neg);font-size:13px;min-height:18px}
+.cmp{width:100%;font-size:13.5px;margin-top:8px}
+.cmp td,.cmp th{padding:5px 6px}
+.cmp td:first-child{font-family:var(--serif);font-size:14px}
+.warnl{color:var(--warn);font-size:13.5px;margin:4px 0}
+.note{font-size:12.5px;color:var(--ink-3);line-height:1.45;margin-top:10px}
+.md{position:fixed;inset:0;background:oklch(0.2 0.02 40 / .35);display:none;z-index:50;align-items:flex-start;justify-content:center;padding:50px 16px;overflow-y:auto}
+.md.on{display:flex}
+.mdc{background:var(--card);border:1px solid var(--rule);max-width:520px;width:100%;padding:20px 22px}
+.pick{display:flex;align-items:center;gap:8px;font-size:14px;margin-top:2px}
+@media(max-width:700px){.hd{flex-wrap:wrap;height:auto;padding:10px}.hstat{margin-left:0}main{padding:16px 12px 50px}h1{font-size:25px}.donut svg{width:170px;height:170px}.f{grid-template-columns:100px minmax(0,1fr)}}
+</style>
+</head>
+<body>
+<header class="hd">
+  <a class="brand" href="index.html"><i></i><span>Stock-Ing</span></a>
+  <nav class="nav"><a href="index.html">Screener</a><a class="on" href="portefeuille.html">Portefeuille</a></nav>
+  <span class="hstat" id="stat">chargement…</span>
+  <button class="tbtn" onclick="toggleTheme()" title="Thème">☾</button>
+</header>
+
+<main>
+  <div class="top">
+    <div><h1>Mon portefeuille <span class="lbl">CTO · en euros</span></h1>
+    <p class="sub" id="fxline" style="margin-bottom:0"></p></div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap">
+      <button class="btn pri" onclick="openForm()">+ Ajouter une action</button>
+      <button class="btn" onclick="exportPf()" title="Télécharger une sauvegarde">Exporter</button>
+      <button class="btn" onclick="document.getElementById('imp').click()" title="Restaurer une sauvegarde">Importer</button>
+      <input type="file" id="imp" accept="application/json,.json" style="display:none" onchange="importPf(this)">
+    </div>
+  </div>
+  <div id="alert"></div>
+
+  <section id="dash">
+    <div class="kpis" id="kpis"></div>
+    <div><span class="lbl">Indicateurs affichés</span><div class="chips" id="kpisel"></div></div>
+
+    <div class="grid2" style="margin-top:16px">
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:6px"><h2>Répartition</h2><span class="lbl" id="vtot"></span></div>
+        <div class="chips" id="views"></div>
+        <div class="donut" style="margin-top:10px"><svg id="dn" viewBox="0 0 220 220" role="img" aria-label="Répartition du portefeuille"></svg><div class="leg" id="leg"></div></div>
+      </div>
+      <div class="card">
+        <h2>Simuler une nouvelle action</h2>
+        <div class="f">
+          <label for="simT">Société</label><input id="simT" list="tickers" placeholder="MSFT ou Microsoft" oninput="sim()" autocomplete="off">
+          <label for="simA">Montant</label><div class="pick"><input id="simA" type="number" min="0" step="100" value="2000" oninput="sim()"> €</div>
+        </div>
+        <div class="err" id="simErr"></div>
+        <div id="simOut"><p class="note" style="margin-top:0">Choisis une société du screener pour voir comment elle modifierait le portefeuille.</p></div>
+      </div>
+    </div>
+
+    <div style="display:flex;justify-content:space-between;align-items:baseline;margin:6px 0 8px"><h2 style="margin:0">Lignes</h2><span class="lbl" id="nlines"></span></div>
+    <div class="tw"><table><thead><tr id="thead"></tr></thead><tbody id="tbody"></tbody><tfoot id="tfoot"></tfoot></table></div>
+    <p class="note">Le portefeuille est enregistré dans ce navigateur uniquement : il n'est pas envoyé sur GitHub et n'apparaît pas sur un autre appareil. Utilise « Exporter » pour garder une sauvegarde et « Importer » pour le récupérer ailleurs.
+    Cours et ratios : clôture du dernier soir de bourse et dernier rapport annuel déposé à la SEC (10-K / 20-F), calculés automatiquement, à vérifier avant toute décision.
+    Les ratios du portefeuille sont pondérés par la valeur de chaque ligne ; le PER et le P/FCF sont des moyennes harmoniques (bénéfice total du portefeuille rapporté à sa valeur), en excluant les sociétés en perte.</p>
+  </section>
+</main>
+
+<datalist id="tickers"></datalist>
+<div class="md" id="md" onclick="if(event.target===this)closeForm()"><div class="mdc" id="mdc"></div></div>
+
+<script>
+const DATA_URLS=['https://raw.githubusercontent.com/MassimoEpicureo/stock-ing/data/screen.json','data/screen.json'];
+const FX_URLS=['https://api.frankfurter.dev/v1/latest?base=EUR&symbols=USD','https://api.frankfurter.app/latest?from=EUR&to=USD'];
+const SECT_FR={'Technology':'Technologie','Telecommunications':'Télécommunications','Health Care':'Santé','Finance':'Finance','Real Estate':'Immobilier',
+  'Consumer Discretionary':'Consommation discrétionnaire','Consumer Staples':'Consommation de base','Industrials':'Industrie','Basic Materials':'Matériaux de base',
+  'Energy':'Énergie','Utilities':'Services aux collectivités','Miscellaneous':'Divers'};
+const sectFR=s=>SECT_FR[s]||s||'Non classé';
+const COLORS=['#2f6f5e','#c8773a','#4f7fb8','#b8973a','#9a5a8c','#6f9a4a','#b85450','#5f8f9a','#8a7a66'];
+const LS='si-pf';
+let ROWS=[], BY={}, META=null, FX=null, FXSRC='', PF=load(), editId=null, sortK='value', sortD=-1;
+let REGION; try{ REGION=new Intl.DisplayNames(['fr'],{type:'region'}); }catch(e){}
+
+/* ---------- mémoire (navigateur) ---------- */
+function blank(){ return {v:1, lines:[], kpis:['value','pl','yield','income','pe','roce','ndfcf','top'], view:'sector', fxManual:null}; }
+function load(){ try{ const p=JSON.parse(localStorage.getItem(LS)||'null'); if(p&&Array.isArray(p.lines)) return Object.assign(blank(),p); }catch(e){} return blank(); }
+function save(){ try{ localStorage.setItem(LS,JSON.stringify(PF)); }catch(e){ showAlert("Ce navigateur refuse l'enregistrement (navigation privée ?). Exporte ton portefeuille pour ne pas le perdre."); } }
+function exportPf(){
+  const b=new Blob([JSON.stringify(PF,null,1)],{type:'application/json'}), a=document.createElement('a');
+  a.href=URL.createObjectURL(b); a.download=`stock-ing-portefeuille-${new Date().toISOString().slice(0,10)}.json`; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+}
+function importPf(inp){
+  const f=inp.files[0]; if(!f) return; const rd=new FileReader();
+  rd.onload=()=>{ try{ const p=JSON.parse(rd.result); if(!p||!Array.isArray(p.lines)) throw 0;
+      if(PF.lines.length && !confirm(`Remplacer les ${PF.lines.length} lignes actuelles par les ${p.lines.length} du fichier ?`)) return;
+      PF=Object.assign(blank(),p); save(); render(); }catch(e){ showAlert("Ce fichier n'est pas une sauvegarde Stock-Ing valide."); } inp.value=''; };
+  rd.readAsText(f);
+}
+
+/* ---------- utilitaires ---------- */
+function esc(s){ return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+const nf=(v,d=0)=>v==null||!isFinite(v)?'—':Number(v).toLocaleString('fr-FR',{minimumFractionDigits:d,maximumFractionDigits:d});
+const eur=(v,d=0)=>v==null||!isFinite(v)?'—':nf(v,d)+' €';
+const pct=(v,d=1,sign)=>v==null||!isFinite(v)?'—':(sign&&v>0?'+':'')+nf(v,d)+' %';
+const sgn=v=>v==null?'':v>=0?'pos':'neg';
+function showAlert(m){ document.getElementById('alert').innerHTML=m?`<div class="alert">${esc(m)}</div>`:''; }
+function toggleTheme(){ const t=document.documentElement.dataset.theme==='dark'?'light':'dark'; document.documentElement.dataset.theme=t; try{localStorage.setItem('si-theme',t);}catch(e){} render(); }
+function logoHTML(t,r){
+  const ini=esc((t||'?').replace(/[^A-Z]/g,'').slice(0,2));
+  if(!r) return `<span class="lg ini">${ini}</span>`;
+  const alt=r.meta&&r.meta.logo?r.meta.logo:'';
+  return `<span class="lg" data-ini="${ini}"><img loading="lazy" alt="" src="https://financialmodelingprep.com/image-stock/${encodeURIComponent(t.replace('-','.'))}.png" data-alt="${esc(alt)}" onerror="logoFail(this)"></span>`;
+}
+function logoFail(img){ const a=img.dataset.alt; if(a){ img.dataset.alt=''; img.src=a; return; } const sp=img.parentNode; sp.classList.add('ini'); sp.textContent=sp.dataset.ini; }
+function country(r){ const c=r&&r.meta&&(r.meta.country||r.meta.hq_country); if(!c) return 'Non renseigné'; try{ return REGION?REGION.of(c.toUpperCase()):c; }catch(e){ return c; } }
+
+/* ---------- chargement ---------- */
+async function fetchJSON(u){ const r=await fetch(u,{cache:'no-cache'}); if(!r.ok) throw new Error('HTTP '+r.status); return r.json(); }
+async function init(){
+  try{ document.documentElement.dataset.theme=localStorage.getItem('si-theme')||'light'; }catch(e){}
+  for(const u of DATA_URLS){ try{ const d=await fetchJSON(u); ROWS=d.rows; META=d.meta; break; }catch(e){} }
+  if(!ROWS.length){ document.getElementById('stat').textContent='données indisponibles'; showAlert("Impossible de charger les cours du screener. Les lignes s'affichent sans valeur actuelle."); }
+  ROWS.forEach(r=>BY[r.ticker]=r);
+  document.getElementById('tickers').innerHTML=ROWS.map(r=>`<option value="${esc(r.ticker)}">${esc(r.name)}</option>`).join('');
+  if(META){ const dt=new Date(META.generated_at); document.getElementById('stat').textContent=`cours du ${dt.toLocaleDateString('fr-FR')}`; }
+  await loadFx();
+  render();
+}
+async function loadFx(){
+  if(PF.fxManual){ FX=PF.fxManual; FXSRC='saisi à la main'; return; }
+  if(META&&META.fx&&META.fx.usd_per_eur){ FX=META.fx.usd_per_eur; FXSRC=`${META.fx.source}${META.fx.date?' du '+new Date(META.fx.date).toLocaleDateString('fr-FR'):''}`; return; }
+  for(const u of FX_URLS){ try{ const d=await fetchJSON(u); if(d.rates&&d.rates.USD){ FX=d.rates.USD; FXSRC=`BCE via Frankfurter${d.date?' du '+new Date(d.date).toLocaleDateString('fr-FR'):''}`; return; } }catch(e){} }
+  FX=null; FXSRC='';
+}
+function setFx(){
+  const v=prompt('Taux de change : combien de dollars pour 1 euro ? (laisser vide pour revenir au taux BCE automatique)', FX?String(FX).replace('.',','):'');
+  if(v===null) return; const x=parseFloat(String(v).replace(',','.'));
+  PF.fxManual=(v.trim()===''||!(x>0))?null:x; save(); loadFx().then(render);
+}
+
+/* ---------- calcul des lignes ---------- */
+function lineCalc(l){
+  const r=BY[l.t], m=r?r.metrics:{};
+  const px=r&&r.price!=null?r.price:(l.manual&&l.manual.price!=null?l.manual.price:null);
+  const value=(px!=null&&FX)?l.q*px/FX:null;
+  const cost=l.cur==='USD'?(FX?l.q*l.pru/FX:null):l.q*l.pru;
+  return {l,r,t:l.t,name:r?r.name:(l.manual&&l.manual.name)||l.t,sector:r?sectFR(r.sector):(l.manual&&l.manual.sector)||'Non classé',
+    country:r?country(r):'Non renseigné',lists:r?r.lists:[],px,value,cost,pl:(value!=null&&cost!=null)?value-cost:null,
+    plp:(value!=null&&cost)?(value-cost)/cost*100:null,m,stale:!r};
+}
+function aggregate(L){
+  const V=L.reduce((s,x)=>s+(x.value||0),0), C=L.reduce((s,x)=>s+(x.cost||0),0);
+  const wavg=k=>{ let s=0,w=0; L.forEach(x=>{ const v=x.m[k]; if(v!=null&&isFinite(v)&&x.value){ s+=v*x.value; w+=x.value; } }); return w?{v:s/w,cov:w/V}:{v:null,cov:0}; };
+  const harm=k=>{ let w=0,e=0; L.forEach(x=>{ const v=x.m[k]; if(v!=null&&v>0&&x.value){ w+=x.value; e+=x.value/v; } }); return e?{v:w/e,cov:w/V}:{v:null,cov:0}; };
+  const inc=L.reduce((s,x)=>s+((x.m.div_yield||0)/100*(x.value||0)),0);
+  const ws=L.map(x=>(x.value||0)/V*100).sort((a,b)=>b-a);
+  const ab=L.filter(x=>x.lists.includes('A')||x.lists.includes('B')).reduce((s,x)=>s+(x.value||0),0);
+  const aa=L.filter(x=>x.lists.includes('A')).reduce((s,x)=>s+(x.value||0),0);
+  return {V,C,PL:V-C,PLP:C?(V-C)/C*100:null,inc,yld:V?inc/V*100:null,yoc:C?inc/C*100:null,
+    pe:harm('pe'),pfcf:harm('p_fcf'),roce:wavg('roce'),nm:wavg('net_margin'),nd:wavg('net_debt_fcf'),gr:wavg('rev_growth_5y'),bb:wavg('buyback'),
+    n:L.length,top:ws[0]??null,top3:ws.slice(0,3).reduce((a,b)=>a+b,0),qual:V?ab/V*100:null,listA:V?aa/V*100:null};
+}
+const cov=o=>o.cov&&o.cov<0.995?`sur ${nf(o.cov*100)} % du portefeuille`:'';
+const KPI={
+  value:['Valeur actuelle',a=>eur(a.V),a=>`investi ${eur(a.C)}`],
+  pl:['Plus-value latente',a=>`<span class="${sgn(a.PL)}">${a.PL>0?'+':''}${eur(a.PL)}</span>`,a=>`<span class="${sgn(a.PLP)}">${pct(a.PLP,1,true)}</span> change compris`],
+  yield:['Rendement du dividende',a=>pct(a.yld,2),a=>`${pct(a.yoc,2)} sur prix de revient`],
+  income:['Dividendes annuels estimés',a=>eur(a.inc),a=>'bruts, au dernier exercice'],
+  pe:['PER du portefeuille',a=>nf(a.pe.v,1),a=>cov(a.pe)||'moyenne harmonique'],
+  pfcf:['P/FCF du portefeuille',a=>nf(a.pfcf.v,1),a=>cov(a.pfcf)||'moyenne harmonique'],
+  roce:['ROCE pondéré',a=>pct(a.roce.v),a=>cov(a.roce)],
+  margin:['Marge nette pondérée',a=>pct(a.nm.v),a=>cov(a.nm)],
+  ndfcf:['Dette nette / FCF',a=>a.nd.v==null?'—':nf(a.nd.v,1)+' ans',a=>cov(a.nd)],
+  growth:['Croissance CA 5 ans',a=>pct(a.gr.v,0),a=>cov(a.gr)||'cumulée, pondérée'],
+  buyback:['Rachats d’actions',a=>pct(a.bb.v,1)+'/an',a=>cov(a.bb)||'baisse moyenne du nombre d’actions'],
+  lines:['Nombre de lignes',a=>a.n,a=>''],
+  top:['Poids de la 1re ligne',a=>pct(a.top),a=>`3 premières : ${pct(a.top3)}`],
+  quality:['Part qualité validée',a=>pct(a.qual,0),a=>`dont liste A : ${pct(a.listA,0)}`]
+};
+const VIEWS=[['sector','Par secteur'],['company','Par société'],['country','Par pays'],['list','Par liste Stock-Ing']];
+function groupKey(x,v){ if(v==='company') return x.name; if(v==='country') return x.country; if(v==='list'){ const L=x.lists; return L.includes('A')?'A · prix raisonnable':L.includes('B')?'B · trop cher':L.includes('C')?'C · qualité en difficulté':L.includes('D')?'D · mégot':'Hors listes'; } return x.sector; }
+
+/* ---------- rendu ---------- */
+function render(){
+  document.getElementById('fxline').innerHTML=FX?`1 € = ${nf(FX,4)} $ · ${esc(FXSRC)} <button class="linkbtn" onclick="setFx()">modifier</button>`:
+    `<span class="neg">Taux de change introuvable.</span> <button class="linkbtn" onclick="setFx()">saisir le taux</button>`;
+  const L=PF.lines.map(lineCalc), a=aggregate(L);
+  const sel=document.getElementById('kpisel');
+  sel.innerHTML=Object.keys(KPI).map(k=>`<button class="chip ${PF.kpis.includes(k)?'on':''}" onclick="togKpi('${k}')">${PF.kpis.includes(k)?'✓ ':''}${KPI[k][0]}</button>`).join('');
+  if(!L.length){
+    document.getElementById('kpis').innerHTML='';
+    document.getElementById('dn').innerHTML=''; document.getElementById('dn').style.display='none'; document.getElementById('leg').innerHTML='<p class="note">La répartition apparaîtra après la première ligne.</p>'; document.getElementById('vtot').textContent='';
+    document.getElementById('views').innerHTML='';
+    document.getElementById('thead').innerHTML=''; document.getElementById('tfoot').innerHTML=''; document.getElementById('nlines').textContent='';
+    document.getElementById('tbody').innerHTML=`<tr><td colspan="9" class="empty" style="font-family:var(--serif);white-space:normal"><p>Ajoute ta première action : ticker, nombre d'actions et prix de revient.</p><button class="btn pri" onclick="openForm()">+ Ajouter une action</button></td></tr>`;
+    sim(); return;
+  }
+  document.getElementById('kpis').innerHTML=PF.kpis.filter(k=>KPI[k]).map(k=>`<div class="kpi"><button class="x" title="Masquer" onclick="togKpi('${k}')">✕</button><span class="lbl">${KPI[k][0]}</span><b>${KPI[k][1](a)}</b><small>${KPI[k][2](a)||'&nbsp;'}</small></div>`).join('');
+  document.getElementById('views').innerHTML=VIEWS.map(([k,l])=>`<button class="chip ${PF.view===k?'on':''}" onclick="PF.view='${k}';save();render()">${l}</button>`).join('');
+  drawDonut(L,a);
+  const missing=L.filter(x=>x.value==null);
+  if(missing.length) document.getElementById('alert').innerHTML=`<div class="info">Sans cours aujourd'hui : ${missing.map(x=>esc(x.t)).join(', ')}. Ces lignes ne comptent pas dans la valeur ni dans les ratios.</div>`;
+  else if(!document.querySelector('#alert .alert')) document.getElementById('alert').innerHTML='';
+  drawTable(L,a); sim();
+}
+function togKpi(k){ PF.kpis=PF.kpis.includes(k)?PF.kpis.filter(x=>x!==k):[...PF.kpis,k]; save(); render(); }
+
+function drawDonut(L,a){
+  const g={}; L.forEach(x=>{ if(!x.value) return; const k=groupKey(x,PF.view); (g[k]=g[k]||{v:0,items:[]}).v+=x.value; g[k].items.push(x); });
+  let E=Object.entries(g).sort((p,q)=>q[1].v-p[1].v);
+  if(E.length>9){ const rest=E.slice(8); E=E.slice(0,8); E.push(['Autres',{v:rest.reduce((s,x)=>s+x[1].v,0),items:rest.flatMap(x=>x[1].items)}]); }
+  const R=100,r=64,cx=110,cy=110, gap=E.length>1?0.012:0; let ang=-Math.PI/2, p='';
+  const dark=document.documentElement.dataset.theme==='dark';
+  E.forEach(([k,o],i)=>{ const fr=o.v/a.V, a0=ang+gap, a1=ang+fr*2*Math.PI-gap; ang+=fr*2*Math.PI;
+    const c=COLORS[i%COLORS.length];
+    if(fr>=0.9999){ p+=`<circle cx="${cx}" cy="${cy}" r="${(R+r)/2}" fill="none" stroke="${c}" stroke-width="${R-r}"><title>${esc(k)}</title></circle>`; return; }
+    if(a1<=a0) return; const lg=a1-a0>Math.PI?1:0, P=(rad,t)=>`${(cx+rad*Math.cos(t)).toFixed(2)},${(cy+rad*Math.sin(t)).toFixed(2)}`;
+    p+=`<path d="M${P(R,a0)} A${R},${R} 0 ${lg} 1 ${P(R,a1)} L${P(r,a1)} A${r},${r} 0 ${lg} 0 ${P(r,a0)} Z" fill="${c}"><title>${esc(k)} · ${eur(o.v)} · ${pct(fr*100)}</title></path>`; });
+  p+=`<text x="${cx}" y="${cy-4}" text-anchor="middle" font-size="17" font-weight="500">${nf(a.V/1000,1)} k€</text><text x="${cx}" y="${cy+15}" text-anchor="middle" font-size="10" style="fill:var(--ink-3)">${E.length} ${PF.view==='company'?'lignes':'groupes'}</text>`;
+  document.getElementById('dn').innerHTML=p; document.getElementById('dn').style.display='';
+  document.getElementById('vtot').textContent=`${eur(a.V)}`;
+  document.getElementById('leg').innerHTML=E.map(([k,o],i)=>{
+    const who=PF.view==='company'?'':o.items.map(x=>x.t).join(', ');
+    return `<div title="${esc(who)}"><i style="background:${COLORS[i%COLORS.length]}"></i><span>${esc(k)}${who?` <small class="mono" style="color:var(--ink-3);font-size:11px">${esc(who)}</small>`:''}</span><em>${eur(o.v)}</em><b>${pct(o.v/a.V*100)}</b></div>`; }).join('');
+}
+
+const COLS=[['name','Société'],['q','Actions'],['pru','PRU'],['px','Cours $'],['value','Valeur €'],['w','Poids'],['pl','+/- value €'],['plp','+/- %'],['lists','Listes'],['act','']];
+function drawTable(L,a){
+  document.getElementById('thead').innerHTML=COLS.map(([k,l])=>`<th ${k!=='act'?`onclick="sortBy('${k}')"`:''}>${l}${sortK===k?(sortD>0?' ↑':' ↓'):''}</th>`).join('');
+  const v=(x,k)=>k==='name'?x.name:k==='q'?x.l.q:k==='pru'?x.l.pru:k==='w'?(x.value||0):k==='lists'?x.lists.join(''):x[k];
+  L.sort((p,q)=>{ const A=v(p,sortK),B=v(q,sortK); if(A==null) return 1; if(B==null) return -1; return (A>B?1:A<B?-1:0)*sortD; });
+  document.getElementById('tbody').innerHTML=L.map(x=>{ const w=x.value?x.value/a.V*100:null;
+    return `<tr>
+    <td class="co"><div class="cow">${logoHTML(x.t,x.r)}<div style="min-width:0;flex:1"><a href="${x.r?'index.html#'+encodeURIComponent(x.t):'#'}" title="Ouvrir la fiche">${esc(x.name)}</a>${x.r&&x.r.flag?'<span class="tag" title="'+esc(x.r.flag)+'">!</span>':''}${x.stale?'<span class="tag" title="Absente du screener : cours saisi à la main">manuel</span>':''}<small>${esc(x.t)} · ${esc(x.sector)}</small><div class="wbar"><div style="width:${w||0}%"></div></div></div></div></td>
+    <td>${nf(x.l.q,x.l.q%1?3:0)}</td><td>${nf(x.l.pru,2)} ${x.l.cur==='USD'?'$':'€'}</td><td>${nf(x.px,2)}</td><td>${eur(x.value)}</td><td>${pct(w)}</td>
+    <td class="${sgn(x.pl)}">${x.pl==null?'—':(x.pl>0?'+':'')+eur(x.pl)}</td><td class="${sgn(x.plp)}">${pct(x.plp,1,true)}</td>
+    <td>${x.lists.map(l=>`<span class="L ${l}">${l}</span>`).join('')||'<span style="color:var(--ink-3)">—</span>'}</td>
+    <td class="act"><button title="Modifier" onclick="openForm('${x.l.id}')">✎</button><button title="Supprimer" onclick="delLine('${x.l.id}')">✕</button></td></tr>`; }).join('');
+  document.getElementById('tfoot').innerHTML=`<tr><td style="font-family:var(--serif)">Total</td><td></td><td></td><td></td><td>${eur(a.V)}</td><td>100 %</td><td class="${sgn(a.PL)}">${a.PL>0?'+':''}${eur(a.PL)}</td><td class="${sgn(a.PLP)}">${pct(a.PLP,1,true)}</td><td></td><td></td></tr>`;
+  document.getElementById('nlines').textContent=`${L.length} ligne${L.length>1?'s':''} · investi ${eur(a.C)}`;
+}
+function sortBy(k){ if(sortK===k) sortD=-sortD; else { sortK=k; sortD=k==='name'?1:-1; } render(); }
+function delLine(id){ const l=PF.lines.find(x=>x.id===id); if(!l||!confirm(`Supprimer la ligne ${l.t} ?`)) return; PF.lines=PF.lines.filter(x=>x.id!==id); save(); render(); }
+
+/* ---------- formulaire d'ajout / modification ---------- */
+function openForm(id,pre){
+  editId=id||null; const l=id?PF.lines.find(x=>x.id===id):(pre||{t:'',q:'',pru:'',cur:'EUR'});
+  const man=l.manual||{};
+  document.getElementById('mdc').innerHTML=`
+    <div style="display:flex;justify-content:space-between;align-items:baseline"><h2>${id?'Modifier la ligne':'Ajouter une action'}</h2><button class="linkbtn" onclick="closeForm()">fermer ✕</button></div>
+    <div class="f">
+      <label for="fT">Ticker</label><input id="fT" list="tickers" value="${esc(l.t)}" placeholder="KO" autocomplete="off" oninput="formHint()" ${id?'readonly':''}>
+      <span></span><span id="fHint" class="note" style="margin:0"></span>
+      <label for="fQ">Nombre d'actions</label><input id="fQ" type="number" min="0" step="any" value="${esc(l.q)}">
+      <label for="fP">Prix de revient unitaire</label><div class="pick"><input id="fP" type="number" min="0" step="any" value="${esc(l.pru)}"><select id="fC" style="width:70px"><option value="EUR" ${l.cur!=='USD'?'selected':''}>€</option><option value="USD" ${l.cur==='USD'?'selected':''}>$</option></select></div>
+    </div>
+    <div id="fMan" style="display:none">
+      <p class="note">Ce ticker n'est pas dans le screener (NYSE / Nasdaq ≥ 2 Md$). Saisis ses informations à la main ; tu devras mettre le cours à jour toi-même.</p>
+      <div class="f"><label for="fN">Nom</label><input id="fN" value="${esc(man.name||'')}"><label for="fS">Secteur</label><input id="fS" list="sectors" value="${esc(man.sector||'')}"><label for="fX">Cours actuel ($)</label><input id="fX" type="number" min="0" step="any" value="${esc(man.price??'')}"></div>
+      <datalist id="sectors">${Object.values(SECT_FR).map(s=>`<option value="${s}">`).join('')}</datalist>
+    </div>
+    <p class="note" style="margin-top:0">Le prix de revient en euros donne une plus-value qui inclut l'effet du change, comme sur ton relevé de compte-titres.</p>
+    <div class="err" id="fErr"></div>
+    <div style="display:flex;gap:8px;justify-content:flex-end"><button class="btn" onclick="closeForm()">Annuler</button><button class="btn pri" onclick="saveForm()">Enregistrer</button></div>`;
+  document.getElementById('md').classList.add('on'); formHint(); document.getElementById(id||l.t?'fQ':'fT').focus();
+}
+function formHint(){
+  const t=document.getElementById('fT').value.trim().toUpperCase(), r=BY[t], h=document.getElementById('fHint');
+  document.getElementById('fErr').textContent='';
+  h.innerHTML=r?`${esc(r.name)} · ${esc(sectFR(r.sector))} · cours ${nf(r.price,2)} $${FX?' ('+eur(r.price/FX,2)+')':''}`:(t?'Absent du screener':'');
+  document.getElementById('fMan').style.display=(t&&!r)?'block':'none';
+}
+function saveForm(){
+  const t=document.getElementById('fT').value.trim().toUpperCase(), q=parseFloat(document.getElementById('fQ').value), pru=parseFloat(document.getElementById('fP').value), cur=document.getElementById('fC').value;
+  const E=m=>{ document.getElementById('fErr').textContent=m; };
+  if(!/^[A-Z0-9.\-]{1,10}$/.test(t)) return E('Saisis un ticker valide, par exemple KO.');
+  if(!(q>0)) return E("Saisis un nombre d'actions supérieur à zéro.");
+  if(!(pru>0)) return E('Saisis un prix de revient supérieur à zéro.');
+  let manual=null;
+  if(!BY[t]){ const n=document.getElementById('fN').value.trim(), px=parseFloat(document.getElementById('fX').value);
+    if(!n) return E('Saisis le nom de la société.'); if(!(px>0)) return E('Saisis le cours actuel en dollars.');
+    manual={name:n,sector:document.getElementById('fS').value.trim()||'Non classé',price:px}; }
+  if(editId){ Object.assign(PF.lines.find(x=>x.id===editId),{q,pru,cur,manual}); }
+  else{
+    const ex=PF.lines.find(x=>x.t===t);
+    if(ex){ if(!confirm(`${t} est déjà dans le portefeuille. Renforcer la ligne existante (le prix de revient sera recalculé en moyenne pondérée) ?`)) return;
+      const c1=ex.q*(ex.cur==='USD'&&FX?ex.pru/FX:ex.pru), c2=q*(cur==='USD'&&FX?pru/FX:pru); ex.q+=q; ex.pru=(c1+c2)/ex.q; ex.cur='EUR'; }
+    else PF.lines.push({id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),t,q,pru,cur,manual,added:new Date().toISOString().slice(0,10)});
+  }
+  save(); closeForm(); render();
+}
+function closeForm(){ document.getElementById('md').classList.remove('on'); editId=null; }
+document.addEventListener('keydown',e=>{ if(e.key==='Escape') closeForm(); if(e.key==='Enter'&&document.getElementById('md').classList.contains('on')&&e.target.tagName==='INPUT') saveForm(); });
+
+/* ---------- simulateur ---------- */
+function sim(){
+  const out=document.getElementById('simOut'), er=document.getElementById('simErr');
+  const raw=document.getElementById('simT').value.trim(), amt=parseFloat(document.getElementById('simA').value);
+  er.textContent='';
+  if(!raw){ out.innerHTML='<p class="note" style="margin-top:0">Choisis une société du screener pour voir comment elle modifierait le portefeuille.</p>'; return; }
+  const t=raw.toUpperCase(); let r=BY[t]; if(!r){ const m=ROWS.filter(x=>x.name.toUpperCase().includes(t)); if(m.length===1) r=m[0]; }
+  if(!r){ out.innerHTML=''; er.textContent='Société introuvable dans le screener. Choisis-la dans la liste proposée.'; return; }
+  if(!(amt>0)){ out.innerHTML=''; er.textContent='Saisis un montant supérieur à zéro.'; return; }
+  if(!FX||!r.price){ out.innerHTML=''; er.textContent='Cours ou taux de change indisponible pour cette société.'; return; }
+  const L0=PF.lines.map(lineCalc), q=amt*FX/r.price;
+  const L1=PF.lines.map(l=>({...l})); const ex=L1.find(l=>l.t===r.ticker);
+  if(ex){ const c=ex.q*(ex.cur==='USD'?ex.pru/FX:ex.pru)+amt; ex.q+=q; ex.pru=c/ex.q; ex.cur='EUR'; } else L1.push({id:'sim',t:r.ticker,q,pru:amt/q,cur:'EUR'});
+  const C1=L1.map(lineCalc), a0=aggregate(L0), a1=aggregate(C1), sec=sectFR(r.sector);
+  const sw=(Ls,A)=>A.V?Ls.filter(x=>x.sector===sec).reduce((s,x)=>s+(x.value||0),0)/A.V*100:0;
+  const lw=(Ls,A)=>A.V?Ls.filter(x=>x.t===r.ticker).reduce((s,x)=>s+(x.value||0),0)/A.V*100:0;
+  const rows=[
+    ['Poids de '+r.name,pct(lw(L0,a0)),pct(lw(C1,a1))],
+    ['Poids « '+sec+' »',pct(sw(L0,a0)),pct(sw(C1,a1))],
+    ['PER du portefeuille',nf(a0.pe.v,1),nf(a1.pe.v,1),nf(r.metrics.pe,1)],
+    ['P/FCF du portefeuille',nf(a0.pfcf.v,1),nf(a1.pfcf.v,1),nf(r.metrics.p_fcf,1)],
+    ['Rendement du dividende',pct(a0.yld,2),pct(a1.yld,2),pct(r.metrics.div_yield,2)],
+    ['ROCE pondéré',pct(a0.roce.v),pct(a1.roce.v),pct(r.metrics.roce)],
+    ['Dette nette / FCF',nf(a0.nd.v,1),nf(a1.nd.v,1),nf(r.metrics.net_debt_fcf,1)],
+    ['Part qualité validée',pct(a0.qual,0),pct(a1.qual,0),'']];
+  const warn=[]; const w1=lw(C1,a1), s1=sw(C1,a1);
+  if(w1>15) warn.push(`La ligne pèserait ${nf(w1)} % du portefeuille.`);
+  if(s1>35) warn.push(`Le secteur « ${sec} » pèserait ${nf(s1)} % du portefeuille.`);
+  if(!r.lists.includes('A')&&!r.lists.includes('B')) warn.push("Cette société ne passe pas le filtre qualité du screener.");
+  else if(r.lists.includes('B')) warn.push("Qualité validée, mais prix au-dessus de tes seuils (liste B).");
+  if(r.flag) warn.push('Alerte données : '+r.flag);
+  out.innerHTML=`<div style="display:flex;align-items:center;margin-top:4px">${logoHTML(r.ticker,r)}<div><b style="font-weight:500">${esc(r.name)}</b> ${r.lists.map(l=>`<span class="L ${l}">${l}</span>`).join('')}<div class="lbl">${esc(r.ticker)} · ${esc(sec)} · ${nf(r.price,2)} $ · ≈ ${nf(q,q<10?2:0)} actions</div></div></div>
+    <table class="cmp"><thead><tr><th>Indicateur</th><th>Avant</th><th>Après</th><th>Société</th></tr></thead><tbody>${rows.map(x=>`<tr><td>${esc(x[0])}</td><td>${x[1]}</td><td><b style="font-weight:500">${x[2]}</b></td><td>${x[3]??''}</td></tr>`).join('')}</tbody></table>
+    ${warn.map(w=>`<p class="warnl">⚠ ${esc(w)}</p>`).join('')}
+    <div style="display:flex;justify-content:flex-end;margin-top:8px"><button class="btn" onclick="openForm(null,{t:'${esc(r.ticker)}',q:${Math.floor(q*1000)/1000},pru:${Math.round(r.price/FX*100)/100},cur:'EUR'})">Ajouter au portefeuille…</button></div>`;
+}
+init();
+</script>
+</body>
+</html>

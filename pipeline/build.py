@@ -566,6 +566,17 @@ def main():
     except Exception as e:
         log(f"  ! Métadonnées indisponibles ({e}) : la fiche restera sans logo ni description")
 
+    # Taux de change EUR/USD de référence BCE (page Portefeuille) — jamais bloquant
+    fx = None
+    try:
+        xml = get("https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml", ua="Mozilla/5.0 Stock-Ing", timeout=30).text
+        d_ = re.search(r"time=['\"]([\d-]+)['\"]", xml); u_ = re.search(r"currency=['\"]USD['\"]\s+rate=['\"]([\d.]+)['\"]", xml)
+        if u_:
+            fx = {"usd_per_eur": float(u_.group(1)), "date": d_.group(1) if d_ else None, "source": "BCE (taux de référence)"}
+            log(f"Change BCE : 1 EUR = {fx['usd_per_eur']} USD ({fx['date']})")
+    except Exception as e:
+        log(f"  ! Taux BCE indisponible ({e}) : la page Portefeuille utilisera sa source de secours")
+
     rows.sort(key=lambda x: (x["quality_fails"] + x["price_fails"], -(x["mcap_bn"] or 0)))
     counts = {L: sum(1 for x in rows if L in x["lists"]) for L in "ABCD"}
     meta = {"generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "n": len(rows),
@@ -573,7 +584,7 @@ def main():
             "coverage": {"prices": round(cov_px, 3), "fundamentals": round(cov_f, 3)},
             "sources": ["SEC EDGAR companyfacts (10-K / 20-F)", "SEC company_tickers_exchange",
                         "Nasdaq.com screener (cours)", "github.com/datasets/s-and-p-500-companies"],
-            "criteria_version": CRIT["version"], "errors": errors, "log": LOG[-40:]}
+            "criteria_version": CRIT["version"], "fx": fx, "errors": errors, "log": LOG[-40:]}
     json.dump({"meta": meta, "rows": rows}, open(os.path.join(OUT, "screen.json"), "w", encoding="utf-8"),
               ensure_ascii=False, separators=(",", ":"))
     json.dump(meta, open(os.path.join(OUT, "meta.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)

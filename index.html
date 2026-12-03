@@ -112,12 +112,14 @@ td.sec{font-family:var(--serif);font-size:13.5px;color:var(--ink-2);text-align:l
 #tip{position:fixed;pointer-events:none;z-index:60;background:var(--ink);color:var(--paper);font-family:var(--mono);font-size:12px;padding:5px 8px;border-radius:3px;display:none;white-space:nowrap}
 .hist td small{display:block;font-size:10px;line-height:1.1}
 .hist td small.up{color:var(--pass)} .hist td small.dn{color:var(--neg)}
+.pfl{height:30px;line-height:28px;padding:0 12px;border:1px solid var(--rule);border-radius:3px;font-size:14px;white-space:nowrap}
 </style>
 </head>
 <body>
 <header class="hd">
   <div class="brand"><i></i><span>Stock-Ing</span></div>
   <nav class="tabs" id="tabs"></nav>
+  <a href="portefeuille.html" class="pfl">Mon portefeuille →</a>
   <input type="search" id="q" placeholder="Nom ou ticker" oninput="render()">
   <span class="hstat" id="stat">chargement…</span>
   <button class="tbtn" onclick="toggleTheme()" title="Thème">☾</button>
@@ -200,7 +202,11 @@ async function init(){
   document.getElementById('stat').textContent=`${META.n.toLocaleString('fr-FR')} sociétés · ${dt.toLocaleDateString('fr-FR')}`;
   if(META.errors&&META.errors.length) document.getElementById('alert').innerHTML=`<div class="alert">${META.errors.map(esc).join('<br>')}</div>`;
   render();
+  openFromHash();
 }
+/* index.html#KO ouvre directement la fiche (lien depuis la page Portefeuille) */
+function openFromHash(){ const t=decodeURIComponent(location.hash.slice(1)).toUpperCase(); if(t&&ROWS.some(r=>r.ticker===t)) openMd(t); }
+window.addEventListener('hashchange',openFromHash);
 function esc(s){ return String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
 function toggleTheme(){ const t=document.documentElement.dataset.theme==='dark'?'light':'dark'; document.documentElement.dataset.theme=t; try{localStorage.setItem('si-theme',t);}catch(e){} }
 
