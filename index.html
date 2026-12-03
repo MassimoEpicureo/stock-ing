@@ -190,6 +190,7 @@ async function init(){
   try{
     CRIT=await fetchFirst(CRIT_URLS);
     const d=await fetchFirst(DATA_URLS); ROWS=d.rows; META=d.meta;
+    const SO=CRIT.sector_overrides||{}; ROWS.forEach(r=>{ const o=SO[r.ticker]; if(o&&o.sector) r.sector=o.sector; });
   }catch(e){
     document.getElementById('stat').textContent='données indisponibles';
     document.getElementById('alert').innerHTML=`<div class="alert">Impossible de charger les données (${esc(e.message)}). Le calcul quotidien n'a peut-être pas encore tourné.</div>`;

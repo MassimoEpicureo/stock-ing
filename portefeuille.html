@@ -165,6 +165,7 @@ tfoot td{font-weight:500;background:var(--sunk)}
 
 <script>
 const DATA_URLS=['https://raw.githubusercontent.com/MassimoEpicureo/stock-ing/data/screen.json','data/screen.json'];
+const CRIT_URLS=['criteria.json','https://raw.githubusercontent.com/MassimoEpicureo/stock-ing/main/criteria.json'];
 const FX_URLS=['https://api.frankfurter.dev/v1/latest?base=EUR&symbols=USD','https://api.frankfurter.app/latest?from=EUR&to=USD'];
 const SECT_FR={'Technology':'Technologie','Telecommunications':'Télécommunications','Health Care':'Santé','Finance':'Finance','Real Estate':'Immobilier',
   'Consumer Discretionary':'Consommation discrétionnaire','Consumer Staples':'Consommation de base','Industrials':'Industrie','Basic Materials':'Matériaux de base',
@@ -214,6 +215,7 @@ async function init(){
   try{ document.documentElement.dataset.theme=localStorage.getItem('si-theme')||'light'; }catch(e){}
   for(const u of DATA_URLS){ try{ const d=await fetchJSON(u); ROWS=d.rows; META=d.meta; break; }catch(e){} }
   if(!ROWS.length){ document.getElementById('stat').textContent='données indisponibles'; showAlert("Impossible de charger les cours du screener. Les lignes s'affichent sans valeur actuelle."); }
+  for(const u of CRIT_URLS){ try{ const c=await fetchJSON(u); const SO=c.sector_overrides||{}; ROWS.forEach(r=>{ const o=SO[r.ticker]; if(o&&o.sector) r.sector=o.sector; }); break; }catch(e){} }
   ROWS.forEach(r=>BY[r.ticker]=r);
   document.getElementById('tickers').innerHTML=ROWS.map(r=>`<option value="${esc(r.ticker)}">${esc(r.name)}</option>`).join('');
   if(META){ const dt=new Date(META.generated_at); document.getElementById('stat').textContent=`cours du ${dt.toLocaleDateString('fr-FR')}`; }

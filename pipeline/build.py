@@ -537,7 +537,7 @@ def main():
             if ratio > 2 or ratio < 0.5: flag = "capitalisation incohérente (classes d'actions multiples ?) : vérifier PER et P/FCF"
         rows.append({
             "ticker": u["ticker"], "cik": u["cik"], "name": u["name"], "exchange": u["exchange"],
-            "sp500": k in sp, "sector": p.get("sector", ""), "industry": p.get("industry", ""), "country": p.get("country", ""),
+            "sp500": k in sp, "sector": (CRIT.get("sector_overrides", {}).get(u["ticker"]) or CRIT.get("sector_overrides", {}).get(k) or {}).get("sector") or p.get("sector", ""), "industry": p.get("industry", ""), "country": p.get("country", ""),
             "price": r2(price), "mcap_bn": r2(mcap / 1e9, 1), "currency": f["currency"], "last_fy": f["last_fy"],
             "last_fy_end": H[f["last_fy"]]["end"],
             "metrics": {kk: (r2(vv) if isinstance(vv, float) else vv) for kk, vv in r.items() if kk != "mcap_calc"},
