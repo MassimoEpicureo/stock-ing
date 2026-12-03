@@ -537,7 +537,7 @@ def main():
             if ratio > 2 or ratio < 0.5: flag = "capitalisation incohérente (classes d'actions multiples ?) : vérifier PER et P/FCF"
         rows.append({
             "ticker": u["ticker"], "cik": u["cik"], "name": u["name"], "exchange": u["exchange"],
-            "sp500": k in sp, "sector": p.get("sector", ""), "industry": p.get("industry", ""), "country": p.get("country", ""),
+            "sp500": k in sp, "sector": (CRIT.get("sector_overrides", {}).get(u["ticker"]) or CRIT.get("sector_overrides", {}).get(k) or {}).get("sector") or p.get("sector", ""), "industry": p.get("industry", ""), "country": p.get("country", ""),
             "price": r2(price), "mcap_bn": r2(mcap / 1e9, 1), "currency": f["currency"], "last_fy": f["last_fy"],
             "last_fy_end": H[f["last_fy"]]["end"],
             "metrics": {kk: (r2(vv) if isinstance(vv, float) else vv) for kk, vv in r.items() if kk != "mcap_calc"},
@@ -566,6 +566,17 @@ def main():
     except Exception as e:
         log(f"  ! Métadonnées indisponibles ({e}) : la fiche restera sans logo ni description")
 
+    # Taux de change EUR/USD de référence BCE (page Portefeuille) — jamais bloquant
+    fx = None
+    try:
+        xml = get("https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml", ua="Mozilla/5.0 Stock-Ing", timeout=30).text
+        d_ = re.search(r"time=['\"]([\d-]+)['\"]", xml); u_ = re.search(r"currency=['\"]USD['\"]\s+rate=['\"]([\d.]+)['\"]", xml)
+        if u_:
+            fx = {"usd_per_eur": float(u_.group(1)), "date": d_.group(1) if d_ else None, "source": "BCE (taux de référence)"}
+            log(f"Change BCE : 1 EUR = {fx['usd_per_eur']} USD ({fx['date']})")
+    except Exception as e:
+        log(f"  ! Taux BCE indisponible ({e}) : la page Portefeuille utilisera sa source de secours")
+
     rows.sort(key=lambda x: (x["quality_fails"] + x["price_fails"], -(x["mcap_bn"] or 0)))
     counts = {L: sum(1 for x in rows if L in x["lists"]) for L in "ABCD"}
     meta = {"generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "n": len(rows),
@@ -573,7 +584,7 @@ def main():
             "coverage": {"prices": round(cov_px, 3), "fundamentals": round(cov_f, 3)},
             "sources": ["SEC EDGAR companyfacts (10-K / 20-F)", "SEC company_tickers_exchange",
                         "Nasdaq.com screener (cours)", "github.com/datasets/s-and-p-500-companies"],
-            "criteria_version": CRIT["version"], "errors": errors, "log": LOG[-40:]}
+            "criteria_version": CRIT["version"], "fx": fx, "errors": errors, "log": LOG[-40:]}
     json.dump({"meta": meta, "rows": rows}, open(os.path.join(OUT, "screen.json"), "w", encoding="utf-8"),
               ensure_ascii=False, separators=(",", ":"))
     json.dump(meta, open(os.path.join(OUT, "meta.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)

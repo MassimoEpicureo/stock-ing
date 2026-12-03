@@ -34,6 +34,10 @@
     "D": {"label": "Mégots (Graham)", "help": "PER <= 15, PER x P/B <= 22,5, Current Ratio >= 1,5, bénéfice positif sur tous les exercices disponibles (10 ans max). Pas d'exigence de qualité.",
           "pe_max": 15, "graham_max": 22.5, "current_ratio_min": 1.5, "min_years_positive": 8}
   },
+  "sector_overrides": {
+    "_doc": "Corrections manuelles du secteur fourni par Nasdaq.com (clé = ticker). Appliquées par pipeline/build.py, le site et la page Portefeuille.",
+    "V": {"sector": "Finance", "why": "Réseau de paiement : classé « Consumer Discretionary / Business Services » par Nasdaq.com, « Financials » selon la classification GICS de S&P."}
+  },
   "data_quality": {
     "min_price_coverage": 0.8,
     "min_fundamental_coverage": 0.7,
