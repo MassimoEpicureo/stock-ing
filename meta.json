@@ -1,0 +1,42 @@
+{
+ "generated_at": "2026-12-12T11:57:05+00:00",
+ "n": 1686,
+ "sp500_tagged": 486,
+ "lists": {
+  "A": 61,
+  "B": 168,
+  "C": 67,
+  "D": 14
+ },
+ "coverage": {
+  "prices": 0.977,
+  "fundamentals": 0.87
+ },
+ "sources": [
+  "SEC EDGAR companyfacts (10-K / 20-F)",
+  "SEC company_tickers_exchange",
+  "Nasdaq.com screener (cours)",
+  "github.com/datasets/s-and-p-500-companies"
+ ],
+ "criteria_version": 1,
+ "fx": {
+  "usd_per_eur": 1.082,
+  "date": "2026-12-11",
+  "source": "BCE (taux de référence)"
+ },
+ "errors": [],
+ "log": [
+  "Univers SEC NYSE+Nasdaq : 5995 sociétés (un titre par société)",
+  "S&P 500 : 503 constituants",
+  "Cours Nasdaq.com : 7302 actions",
+  "Couverture des cours : 98%",
+  "Téléchargement SEC companyfacts.zip …",
+  "  ok : 1.43 Go en 14 s",
+  "Fondamentaux lus : 2087/3029 dossiers · couverture des sociétés ≥ seuil (selon Nasdaq) : 1685/1937 (87%) · retenues (≥ 2.0 Md$) : 1686",
+  "Métadonnées : 1686 en cache, 0 à rafraîchir (Wikidata / Wikipédia)",
+  "Métadonnées : 0 correspondances par ticker rejetées (nom différent)",
+  "Métadonnées : 0 trouvées par CIK, 0 de plus par ticker",
+  "Métadonnées : 1342/1686 sociétés trouvées sur Wikidata, 0 descriptions Wikipédia récupérées ce passage (0 s)",
+  "Change BCE : 1 EUR = 1.082 USD (2026-12-11)"
+ ]
+}
