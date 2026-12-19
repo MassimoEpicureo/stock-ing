@@ -39,8 +39,11 @@
     "V": {"sector": "Finance", "why": "Réseau de paiement : classé « Consumer Discretionary / Business Services » par Nasdaq.com, « Financials » selon la classification GICS de S&P."}
   },
   "data_quality": {
-    "min_price_coverage": 0.8,
-    "min_fundamental_coverage": 0.7,
+    "_note": "Couverture des cours : part de l'univers SEC NYSE+Nasdaq ayant un cours de la dernière séance. Couverture des fondamentaux : part des sociétés du fichier précédent (toujours cotées) dont les comptes SEC ont été lus ; à défaut de fichier précédent, part des sociétés ≥ seuil selon Nasdaq.",
+    "min_price_coverage": 0.9,
+    "min_fundamental_coverage": 0.95,
+    "min_fundamental_coverage_nasdaq": 0.7,
+    "max_universe_drop": 0.1,
     "min_universe_size": 800
   }
 }
