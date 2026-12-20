@@ -100,21 +100,23 @@ jobs:
           if-no-files-found: ignore
           retention-days: 30
 
-      - name: Publier sur la branche « data »
+      - name: Publier (main → « data » ; toute autre branche → « data-test »)
         if: success()
+        env:
+          TARGET: ${{ github.ref == 'refs/heads/main' && 'data' || 'data-test' }}
         run: |
           SESSION=$(python -c "import json;print(json.load(open('out/meta.json'))['session_date'])")
           mkdir -p /tmp/pub && cp out/screen.json out/meta.json criteria.json /tmp/pub/
           cp out/companies.json /tmp/pub/ 2>/dev/null || true
           cp out/mcap_comparison.json /tmp/pub/ 2>/dev/null || true
           cd /tmp/pub
-          git init -q -b data
+          git init -q -b "$TARGET"
           git config user.name  "stock-ing-bot"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A
           git commit -q -m "Données de la séance du $SESSION (générées le $(date -u +%Y-%m-%d))"
-          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" data
-          echo "Publié : séance du $SESSION, $(du -h screen.json | cut -f1)"
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" "$TARGET"
+          echo "Publié sur « $TARGET » : séance du $SESSION, $(du -h screen.json | cut -f1)"
 
   alert:
     needs: [gate, build]

@@ -91,8 +91,12 @@ def load_universe():
     # Tous les titres cotés d'une même société (CIK) : sert à repérer les sociétés à plusieurs
     # catégories d'actions, dont la capitalisation « cours × actions » est peu fiable.
     by_cik = {}
+    all_ex = {}
     for r in rows:
+        all_ex[r.get("exchange") or "(vide)"] = all_ex.get(r.get("exchange") or "(vide)", 0) + 1
         if r.get("exchange") in ex: by_cik.setdefault(int(r["cik"]), []).append(r["ticker"])
+    log("Places dans company_tickers_exchange.json (titres) : " + json.dumps(all_ex, ensure_ascii=False)
+        + f" · places retenues : {sorted(ex)}")
     for r in rows:
         if r.get("exchange") not in ex: continue
         t = r["ticker"]
@@ -358,8 +362,16 @@ def fundamentals(facts):
         dei_shares = sum({i["val"] for i in items if i["end"] == dei_date})
     except Exception:
         pass
+    # Public float (dei:EntityPublicFloat) du dernier 10-K : garde-fou pour les nouvelles sociétés.
+    public_float = pf_date = None
+    try:
+        items = [i for i in facts["dei"]["EntityPublicFloat"]["units"]["USD"] if str(i.get("form", "")).startswith("10-K")]
+        it = max(items, key=lambda i: (i["end"], i.get("filed", "")))
+        public_float, pf_date = float(it["val"]), it["end"]
+    except Exception:
+        pass
     return {"currency": currency_of(facts), "last_fy": last, "hist": hist, "dei_shares": dei_shares, "dei_date": dei_date,
-            "annual_form": raw["revenue"][last][2]}
+            "annual_form": raw["revenue"][last][2], "public_float": public_float, "public_float_date": pf_date}
 
 # ============================================================ 5. RATIOS
 def pct(a, b):
@@ -480,6 +492,40 @@ def sec_shares(f, sh_diluted):
     return None, None
 
 FOREIGN_FORMS = {"20-F", "20-F/A", "40-F", "40-F/A"}
+
+# Nombre d'actions repris : au-delà, la société est signalée dans meta.json.
+SHARES_REF_MAX_DAYS = 90
+# Variation de cours d'un fichier à l'autre au-delà de laquelle on soupçonne une division / un regroupement.
+NO_SPLIT_RANGE = (0.55, 1.8)
+SPLIT_FACTORS = [2, 3, 4, 5, 6, 8, 10, 15, 20, 25, 30, 40, 50, 100]
+
+def shares_ref_from_prev(pv, default_date):
+    """Nombre d'actions de référence repris du fichier précédent, avec sa date.
+    Fichiers récents : champ shares_ref. Ancien fichier (17/12) : capitalisation Nasdaq / cours, à la séance du fichier."""
+    s = pv.get("shares_ref")
+    if s and s.get("n") and s.get("date"):
+        return dict(s)
+    if pv.get("mcap_source") in (None, "nasdaq") and pv.get("mcap_bn") and pv.get("price"):
+        return {"n": pv["mcap_bn"] * 1e9 / pv["price"], "date": default_date, "src": "nasdaq",
+                "note": "capitalisation Nasdaq arrondie à 0,1 Md$ / cours"}
+    return None
+
+def split_since_prev(price, pv, ref, f):
+    """Division / regroupement d'actions depuis le fichier précédent.
+    Retourne (facteur, None) : 1 si aucun, k si détecté ET confirmé par la SEC ; (None, motif) si impossible d'ajuster sûrement."""
+    r = price / pv["price"]
+    if NO_SPLIT_RANGE[0] <= r <= NO_SPLIT_RANGE[1]:
+        return 1, None
+    cands = [k for k in SPLIT_FACTORS if 0.8 <= r * k <= 1.25] + [1 / k for k in SPLIT_FACTORS if 0.8 <= r / k <= 1.25]
+    if not cands:
+        return None, f"variation de cours ×{r:.2f} depuis le fichier précédent, sans facteur de division plausible"
+    k = cands[0]
+    dd = pdate(f.get("dei_date")) if f.get("dei_date") else None
+    rd = pdate(ref["date"]) if ref.get("date") else None
+    if f.get("dei_shares") and dd and rd and dd > rd and abs(f["dei_shares"] / ref["n"] / k - 1) < 0.2:
+        return k, None
+    return None, (f"variation de cours ×{r:.2f} (division / regroupement de facteur {k:g} ?) "
+                  "non confirmée par un nombre d'actions SEC postérieur")
 
 def mcap_group(u, f):
     """Groupes traités à part dans le contrôle de la capitalisation de secours."""
@@ -666,6 +712,8 @@ def main():
 
     prev_meta, prev = load_prev()
     prev_file_date = ((prev_meta or {}).get("generated_at") or "")[:10] or None
+    _ps = nyse.session_of_meta(prev_meta) if prev_meta else None
+    prev_session = _ps.isoformat() if _ps else prev_file_date
     expected = nyse.last_completed_session()
     open_now = nyse.market_open_now()
     uni = load_universe()
@@ -708,6 +756,8 @@ def main():
     n_big, n_big_ok = 0, 0
     prev_in_uni, prev_ok = 0, 0
     cmp, need_sic = [], []
+    splits, stale_refs, new_entries = [], [], []
+    def H_end(f): return f["hist"][f["last_fy"]]["end"]
     for k, u in uni.items():
         p = px.get(k) or {}
         price = p.get("price") if p.get("px_date") in (None, session) else None
@@ -748,14 +798,49 @@ def main():
             if not price:
                 if pv: skip("pas de cours de la séance", u["ticker"])
                 continue
+            # Capitalisation : Nasdaq du jour > actions de référence reprises (datées, ajustées des divisions)
+            #                  > nouvelles sociétés : cours × actions SEC, sous garde-fous.
+            split_flag, mcap_note = None, None
             if p.get("mcap"):
                 mcap, mcap_src = p["mcap"], "nasdaq"
-            elif sh_sec:
-                mcap, mcap_src = price * sh_sec, "sec"
+                ref = {"n": round(mcap / price), "date": session.isoformat(), "src": "nasdaq"}
+            elif pv:
+                ref = shares_ref_from_prev(pv, prev_session)
+                if not ref:
+                    skip("pas de nombre d'actions de référence dans le fichier précédent", u["ticker"]); continue
+                fct, why = split_since_prev(price, pv, ref, f)
+                if fct is None:
+                    skip("division / regroupement d'actions non ajustable sûrement", u["ticker"], why); continue
+                if fct != 1:
+                    ref["n"] *= fct
+                    ref["split"] = {"facteur": fct, "detecte_le": session.isoformat()}
+                    split_flag = f"division / regroupement d'actions détecté (facteur {fct:g}) : nombre d'actions repris ajusté"
+                    splits.append({"ticker": u["ticker"], "facteur": fct})
+                    log(f"  {u['ticker']} : division / regroupement de facteur {fct:g} détecté et confirmé par la SEC")
+                ref["n"] = round(ref["n"])
+                mcap, mcap_src = ref["n"] * price, "reprise"
+                age = (TODAY - pdate(ref["date"])).days if ref.get("date") else None
+                mcap_note = f"actions de référence {ref['src']} du {ref.get('date')} × clôture du {session.isoformat()}"
+                if age is None or age > SHARES_REF_MAX_DAYS:
+                    stale_refs.append({"ticker": u["ticker"], "date": ref.get("date"), "jours": age})
             else:
-                if pv: skip("capitalisation non calculable (ni Nasdaq, ni actions SEC)", u["ticker"])
-                continue
+                mcap_sec = price * sh_sec if sh_sec else None
+                if mcap_sec is None or mcap_sec < min_cap:
+                    continue                                   # pas candidate à l'univers
+                if grp != "standard":
+                    skip("nouvelle société étrangère / ADR" if grp == "etranger_adr" else "nouvelle société à plusieurs titres cotés",
+                         u["ticker"], f"cours × actions SEC = {mcap_sec/1e9:.1f} Md$ (non fiable sans Nasdaq)"); continue
+                pf = f.get("public_float")
+                if not pf:
+                    skip("nouvelle société sans public float SEC", u["ticker"], f"cours × actions SEC = {mcap_sec/1e9:.1f} Md$"); continue
+                if mcap_sec > 5 * pf:
+                    skip("nouvelle société : capitalisation > 5 × public float", u["ticker"],
+                         f"{mcap_sec/1e9:.1f} Md$ contre public float {pf/1e9:.2f} Md$ au {f['public_float_date']}"); continue
+                mcap, mcap_src = mcap_sec, "sec"
+                ref = {"n": round(sh_sec), "date": f.get("dei_date") or H_end(f), "src": "sec"}
+                mcap_note = f"{sh_src} × clôture du {session.isoformat()} (public float {pf/1e9:.2f} Md$ au {f['public_float_date']})"
             if mcap < min_cap: continue
+            if pv is None: new_entries.append(u["ticker"])
             ev = evaluate(r)
             H = f["hist"]
             hist = {str(y): {kk: (r2(vv, 0) if isinstance(vv, float) and abs(vv) > 1000 else (r2(vv, 3) if isinstance(vv, float) else vv))
@@ -768,10 +853,10 @@ def main():
             elif p.get("mcap") and r.get("mcap_calc"):
                 ratio = r["mcap_calc"] / p["mcap"]
                 if ratio > 2 or ratio < 0.5: flag = "capitalisation incohérente (classes d'actions multiples ?) : vérifier PER et P/FCF"
-            elif mcap_src == "sec" and grp != "standard":
-                flag = ("capitalisation estimée (cours × actions SEC) pour un émetteur étranger : ratio ADR inconnu, à vérifier"
-                        if grp == "etranger_adr" else
-                        "capitalisation estimée (cours × actions SEC) avec plusieurs titres cotés : à vérifier")
+            elif split_flag:
+                flag = split_flag
+            elif mcap_src == "reprise" and any(s["ticker"] == u["ticker"] for s in stale_refs):
+                flag = f"nombre d'actions de référence de plus de {SHARES_REF_MAX_DAYS} jours : capitalisation à vérifier"
             # Secteur : Nasdaq du jour > criteria.json > dernier secteur connu (daté) > code SIC SEC
             ov = CRIT.get("sector_overrides", {}).get(u["ticker"]) or CRIT.get("sector_overrides", {}).get(k) or {}
             sector, industry, country = p.get("sector", ""), p.get("industry", ""), p.get("country", "")
@@ -792,7 +877,7 @@ def main():
                 "sector_src": sector_src, "fin_sic": fin_sic,
                 "price": r2(price), "price_date": (p.get("px_date") or session).isoformat(),
                 "mcap_bn": r2(mcap / 1e9, 1), "mcap_source": mcap_src,
-                "mcap_note": sh_src if mcap_src == "sec" else None,
+                "mcap_note": mcap_note, "shares_ref": ref,
                 "currency": f["currency"], "last_fy": f["last_fy"],
                 "last_fy_end": H[f["last_fy"]]["end"],
                 "metrics": {kk: (r2(vv) if isinstance(vv, float) else vv) for kk, vv in r.items()
@@ -807,20 +892,35 @@ def main():
         except Exception as e:
             skip("erreur de calcul", u["ticker"], f"{type(e).__name__}: {e}"[:200])
     log(f"Fondamentaux lus : {n_fund}/{n_try} dossiers · retenues (≥ {CRIT['universe']['min_market_cap_bn_usd']} Md$) : {len(rows)}")
+    by_ex = {}
+    for x in rows: by_ex[x["exchange"]] = by_ex.get(x["exchange"], 0) + 1
+    log("Sociétés retenues par place : " + json.dumps(by_ex, ensure_ascii=False))
+    log(f"Nouvelles entrées dans l'univers ({len(new_entries)}) : " + ", ".join(
+        f"{x['ticker']} {x['mcap_bn']} Md$" for x in rows if x["ticker"] in set(new_entries)))
+    if splits: log(f"Divisions / regroupements ajustés : {splits}")
+    if stale_refs: log(f"Actions de référence de plus de {SHARES_REF_MAX_DAYS} jours : {len(stale_refs)}")
+    for t in (os.environ.get("CASE_TICKERS") or "BABA,VALE,BRK-B,CWEN,ONC,NBTX").split(","):
+        x = next((y for y in rows if y["ticker"] == t), None)
+        why = next((m for m, ts in skipped.items() if t in ts), None)
+        log(f"  [cas {t}] " + (f"retenue · capi {x['mcap_bn']} Md$ ({x['mcap_source']} : {x['mcap_note']}) · secteur {x['sector']}"
+                              if x else f"absente · {why or 'sous le seuil ou hors univers'}"))
 
     # ---------------------------------------------------------------- Secteur par code SIC (sociétés sans historique)
     sector_missing = []
-    if need_sic: log(f"Secteur : {len(need_sic)} sociétés sans secteur Nasdaq ni historique → code SIC SEC")
+    # Le code SIC ne sert qu'à repérer la finance (6000-6799) pour le filtre banques / assurances.
+    if need_sic: log(f"Secteur : {len(need_sic)} sociétés sans secteur Nasdaq ni historique → code SIC SEC (finance uniquement)")
     for row in need_sic:
         try:
             s = sic_sector(row["cik"])
         except Exception as e:
             s = None; log(f"  ! SIC {row['ticker']} : {e}")
-        if s:
-            row.update(sector=s["sector"], industry=s["industry"], fin_sic=s["fin_sic"],
+        if s and s["fin_sic"]:
+            row.update(sector="Finance", industry=s["industry"], fin_sic=True,
                        sector_src={"src": "sic", "sic": s["sic"], "date": TODAY.isoformat()})
         else:
-            sector_missing.append(row["ticker"]); log(f"  - {row['ticker']} : secteur non trouvé (laissé vide)")
+            if s: row.update(fin_sic=False, industry=s["industry"])
+            sector_missing.append(row["ticker"])
+            log(f"  - {row['ticker']} : secteur non trouvé, laissé vide" + (f" (SIC {s['sic']}, hors finance)" if s else ""))
 
     # ---------------------------------------------------------------- Contrôle de la capitalisation de secours
     mc = mcap_comparison(cmp, prev_meta, min_cap) if cmp else None
@@ -899,6 +999,8 @@ def main():
             "skipped": {"total": n_skipped, "par_motif": {kk: len(v) for kk, v in skipped.items()},
                         "tickers": {kk: v[:100] for kk, v in skipped.items()}},
             "mcap_check": {kk: vv for kk, vv in mc.items() if kk != "ecarts_sup_10pct"} if mc else None,
+            "by_exchange": by_ex, "new_entries": new_entries, "splits_adjusted": splits,
+            "shares_ref_stale": {"limite_jours": SHARES_REF_MAX_DAYS, "n": len(stale_refs), "societes": stale_refs[:200]},
             "sources": sources, "criteria_version": CRIT["version"], "fx": fx, "errors": errors, "log": LOG[-60:]}
     json.dump({"meta": meta, "rows": rows}, open(os.path.join(OUT, "screen.json"), "w", encoding="utf-8"),
               ensure_ascii=False, separators=(",", ":"))
