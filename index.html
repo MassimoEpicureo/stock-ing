@@ -205,7 +205,7 @@ async function init(){
   const ses=META.session_date||null;
   const sesTxt=ses?frDate(ses):new Date(META.generated_at).toLocaleDateString('fr-FR');
   const st=document.getElementById('stat');
-  st.textContent=`${META.n.toLocaleString('fr-FR')} sociétés · Données au ${sesTxt}`+(DATA_BRANCH!=='data'?' · APERÇU (data-test)':'');
+  st.textContent=`${META.n.toLocaleString('fr-FR')} sociétés · ${ses?'Données au':'Données générées le'} ${sesTxt}`+(DATA_BRANCH!=='data'?' · APERÇU (data-test)':'');
   st.title=`Cours de clôture de la séance du ${sesTxt} · calcul du ${new Date(META.generated_at).toLocaleString('fr-FR')}`
     +(META.coverage?` · couverture : cours ${Math.round(META.coverage.prices*100)} %, fondamentaux ${META.coverage.fundamentals!=null?Math.round(META.coverage.fundamentals*100)+' %':'—'}`:'')
     +(META.skipped?` · ${META.skipped.total} sociétés sautées`:'');
