@@ -833,7 +833,16 @@ def main():
                 pf = f.get("public_float")
                 if not pf:
                     skip("nouvelle société sans public float SEC", u["ticker"], f"cours × actions SEC = {mcap_sec/1e9:.1f} Md$"); continue
-                # Cohérence du nombre d'actions : résultat net / BPA dilué du dernier exercice (même rapport)
+                # Nombre d'actions RÉCENT obligatoire (page de garde du dernier dépôt, < 200 jours) : un nombre
+                # tiré du dernier rapport annuel ignore une division / un regroupement postérieur (cas ALIT 1:20).
+                if not (f.get("dei_shares") and f.get("dei_date") and (TODAY - pdate(f["dei_date"])).days <= 200):
+                    skip("nouvelle société : nombre d'actions récent (page de garde SEC) absent", u["ticker"],
+                         f"dernier nombre publié au {f.get('dei_date') or '—'}"); continue
+                sh_sec, sh_src = f["dei_shares"], f"actions en circulation au {f['dei_date']} (page de garde SEC)"
+                mcap_sec = price * sh_sec
+                if mcap_sec < min_cap: continue
+                # Cohérence avec résultat net / BPA dilué du dernier exercice : écart > ×2 = division,
+                # regroupement ou erreur d'échelle impossible à ajuster sûrement -> société sautée.
                 hl = f["hist"][f["last_fy"]]
                 ni, eps = hl.get("net_income"), hl.get("eps")
                 if ni and eps and (ni > 0) == (eps > 0):
