@@ -2,7 +2,7 @@
   "_doc": "SOURCE UNIQUE des critères Stock-Ing. Lu par pipeline/build.py (calcul quotidien) et par index.html (site). Modifier un seuil ici le modifie partout. Les libellés 'notion' sont les noms EXACTS des cases de la base Notion '2. Critères'.",
   "version": 1,
   "universe": {
-    "exchanges": ["NYSE", "Nasdaq", "NYSE American", "NYSE MKT"],
+    "exchanges": ["NYSE", "Nasdaq"],
     "min_market_cap_bn_usd": 2.0
   },
   "quality": {

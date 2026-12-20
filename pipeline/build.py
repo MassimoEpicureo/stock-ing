@@ -833,6 +833,16 @@ def main():
                 pf = f.get("public_float")
                 if not pf:
                     skip("nouvelle société sans public float SEC", u["ticker"], f"cours × actions SEC = {mcap_sec/1e9:.1f} Md$"); continue
+                # Cohérence du nombre d'actions : résultat net / BPA dilué du dernier exercice (même rapport)
+                hl = f["hist"][f["last_fy"]]
+                ni, eps = hl.get("net_income"), hl.get("eps")
+                if ni and eps and (ni > 0) == (eps > 0):
+                    implied = ni / eps
+                    if not (0.5 <= sh_sec / implied <= 2):
+                        skip("nouvelle société : nombre d'actions SEC incohérent avec résultat net / BPA", u["ticker"],
+                             f"{sh_sec:,.0f} actions contre {implied:,.0f} implicites"); continue
+                else:
+                    skip("nouvelle société : nombre d'actions SEC invérifiable (résultat net ou BPA absent)", u["ticker"]); continue
                 if mcap_sec > 5 * pf:
                     skip("nouvelle société : capitalisation > 5 × public float", u["ticker"],
                          f"{mcap_sec/1e9:.1f} Md$ contre public float {pf/1e9:.2f} Md$ au {f['public_float_date']}"); continue
