@@ -18,9 +18,12 @@ Si les données sont trop incomplètes, le script s'arrête en erreur (code 1) :
 le workflow ouvre alors une « issue » GitHub, qui vous est notifiée par e-mail.
 """
 
-import csv, io, json, math, os, re, sys, time, zipfile
+import csv, io, json, math, os, re, statistics, sys, time, zipfile
 from datetime import date, datetime, timezone
 import requests
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import nyse
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CRIT = json.load(open(os.path.join(ROOT, "criteria.json"), encoding="utf-8"))
@@ -39,9 +42,20 @@ LOG = []
 def log(msg):
     print(msg, flush=True); LOG.append(msg)
 
-def get(url, ua=SEC_UA, timeout=60, tries=3, **kw):
+# SEC « fair access » : 10 requêtes/s maximum par demandeur. On reste à ~6/s.
+SEC_MIN_INTERVAL = 0.16
+_sec_last = [0.0]
+
+def get(url, ua=None, timeout=(10, 60), tries=3, **kw):
+    """GET avec délai (connexion, lecture), reprise sur erreur réseau / 429 / 5xx, et cadence SEC."""
+    ua = ua or SEC_UA
+    is_sec = "sec.gov" in url.split("/")[2]
     last = None
     for i in range(tries):
+        if is_sec:
+            wait = SEC_MIN_INTERVAL - (time.time() - _sec_last[0])
+            if wait > 0: time.sleep(wait)
+            _sec_last[0] = time.time()
         try:
             r = requests.get(url, headers={"User-Agent": ua, "Accept-Encoding": "gzip, deflate",
                                            "Accept": "application/json, text/plain, */*"},
@@ -49,10 +63,21 @@ def get(url, ua=SEC_UA, timeout=60, tries=3, **kw):
             if r.status_code == 200:
                 return r
             last = f"HTTP {r.status_code}"
+            if r.status_code in (400, 401, 404, 410):
+                break                                   # inutile de réessayer
+            if r.status_code == 429 or (is_sec and r.status_code == 403):
+                ra = r.headers.get("Retry-After", "")   # la SEC répond 403 quand la cadence est dépassée
+                time.sleep(min(60, int(ra)) if ra.isdigit() else 10 * (i + 1))
+                continue
         except Exception as e:
             last = str(e)
-        time.sleep(2 * (i + 1))
+        if i < tries - 1:
+            time.sleep(2 * (i + 1))
     raise RuntimeError(f"{url} -> {last}")
+
+def ny_date(ts):
+    """Horodatage Unix -> date de séance à New York."""
+    return datetime.fromtimestamp(ts, tz=timezone.utc).astimezone(nyse.NY).date()
 
 def norm_ticker(t):
     return re.sub(r"[^A-Z0-9]", "", (t or "").upper())
@@ -63,6 +88,15 @@ def load_universe():
     f = d["fields"]; rows = [dict(zip(f, r)) for r in d["data"]]
     ex = set(CRIT["universe"]["exchanges"])
     out, seen = {}, set()
+    # Tous les titres cotés d'une même société (CIK) : sert à repérer les sociétés à plusieurs
+    # catégories d'actions, dont la capitalisation « cours × actions » est peu fiable.
+    by_cik = {}
+    all_ex = {}
+    for r in rows:
+        all_ex[r.get("exchange") or "(vide)"] = all_ex.get(r.get("exchange") or "(vide)", 0) + 1
+        if r.get("exchange") in ex: by_cik.setdefault(int(r["cik"]), []).append(r["ticker"])
+    log("Places dans company_tickers_exchange.json (titres) : " + json.dumps(all_ex, ensure_ascii=False)
+        + f" · places retenues : {sorted(ex)}")
     for r in rows:
         if r.get("exchange") not in ex: continue
         t = r["ticker"]
@@ -73,14 +107,17 @@ def load_universe():
         # Écarte les obligations cotées (ex. GOOGM, METAM) et les classes secondaires.
         if cik in seen: continue
         seen.add(cik)
-        out.setdefault(norm_ticker(t), {"ticker": t, "cik": cik, "name": r["name"], "exchange": r["exchange"]})
+        others = [x for x in by_cik.get(cik, []) if x != t]
+        out.setdefault(norm_ticker(t), {"ticker": t, "cik": cik, "name": r["name"], "exchange": r["exchange"],
+                                        "other_tickers": others})
     log(f"Univers SEC NYSE+Nasdaq : {len(out)} sociétés (un titre par société)")
     return out
 
 # ============================================================ 2. COURS
 def prices_nasdaq():
     url = "https://api.nasdaq.com/api/screener/stocks?tableonly=true&download=true"
-    r = get(url, ua=BROWSER_UA, timeout=90, tries=3)
+    # Délai court : depuis décembre 2026 l'API ne répond plus aux serveurs GitHub (3 × 90 s perdues).
+    r = get(url, ua=BROWSER_UA, timeout=(10, 40), tries=2)
     rows = (r.json().get("data") or {}).get("rows") or []
     out = {}
     def num(s):
@@ -94,8 +131,19 @@ def prices_nasdaq():
                                                  "country": x.get("country") or ""}
     return out
 
-def prices_yahoo(tickers):
-    """Secours : endpoint « spark » (sans clé), 20 tickers par appel."""
+def _spark_close(node, session):
+    """Dernier cours de clôture d'une séance <= session (jamais un cours intrajournalier)."""
+    closes = node.get("close") or []
+    ts = node.get("timestamp") or []
+    if ts and len(ts) == len(closes):
+        pairs = [(ny_date(t), c) for t, c in zip(ts, closes) if c]
+        pairs = [(d, c) for d, c in pairs if session is None or d <= session]
+        return (float(pairs[-1][1]), pairs[-1][0]) if pairs else (None, None)
+    closes = [c for c in closes if c]
+    return (float(closes[-1]), None) if closes else (None, None)
+
+def prices_yahoo(tickers, session=None):
+    """Secours : endpoint « spark » (sans clé), 20 tickers par appel. Chaque cours porte sa date de séance."""
     out = {}
     tick = list(tickers)
     for i in range(0, len(tick), 20):
@@ -103,17 +151,27 @@ def prices_yahoo(tickers):
         ysyms = [t.replace(".", "-") for t in chunk]
         try:
             r = get("https://query1.finance.yahoo.com/v8/finance/spark?interval=1d&range=5d&symbols=" + ",".join(ysyms),
-                    ua=BROWSER_UA, timeout=30, tries=2)
+                    ua=BROWSER_UA, timeout=(10, 30), tries=2)
             j = r.json()
             for ys, t in zip(ysyms, chunk):
-                node = j.get(ys) or {}
-                closes = [c for c in (node.get("close") or []) if c]
-                if closes:
-                    out[norm_ticker(t)] = {"price": float(closes[-1]), "mcap": None, "sector": "", "industry": "", "country": ""}
+                price, d = _spark_close(j.get(ys) or {}, session)
+                if price:
+                    out[norm_ticker(t)] = {"price": price, "px_date": d, "mcap": None,
+                                           "sector": "", "industry": "", "country": ""}
         except Exception as e:
             log(f"  ! Yahoo paquet {i}: {e}")
         time.sleep(0.4)
     return out
+
+def session_in_data(expected):
+    """Date de la dernière séance présente chez le fournisseur de cours (référence : SPY)."""
+    try:
+        ref = prices_yahoo(["SPY"], expected).get("SPY") or {}
+        if ref.get("px_date"):
+            return ref["px_date"], "cours de clôture SPY (Yahoo)"
+    except Exception as e:
+        log(f"  ! Référence de séance indisponible : {e}")
+    return expected, "calendrier NYSE (non vérifié par un cours)"
 
 # ============================================================ 3. S&P 500
 def load_sp500():
@@ -238,10 +296,10 @@ def series(facts, key):
             # on garde la valeur la plus récemment déposée (retraitements)
             cur = best.get(fy)
             if cur is None or (end, filed) > (cur[0], cur[1]):
-                best[fy] = (end, filed, it.get("val"))
-        for fy, (end, filed, v) in best.items():
+                best[fy] = (end, filed, it.get("val"), it.get("form"))
+        for fy, (end, filed, v, form) in best.items():
             if fy not in res and v is not None:
-                res[fy] = (float(v), end.isoformat())
+                res[fy] = (float(v), end.isoformat(), form)
     return res
 
 def series_max(facts, key):
@@ -251,8 +309,8 @@ def series_max(facts, key):
         saved = CONCEPTS[key]; CONCEPTS[key] = [tc]
         try: one = series(facts, key)
         finally: CONCEPTS[key] = saved
-        for fy, (v, end) in one.items():
-            if fy not in res or v > res[fy][0]: res[fy] = (v, end)
+        for fy, t in one.items():
+            if fy not in res or t[0] > res[fy][0]: res[fy] = t
     return res
 
 def fundamentals(facts):
@@ -304,7 +362,16 @@ def fundamentals(facts):
         dei_shares = sum({i["val"] for i in items if i["end"] == dei_date})
     except Exception:
         pass
-    return {"currency": currency_of(facts), "last_fy": last, "hist": hist, "dei_shares": dei_shares, "dei_date": dei_date}
+    # Public float (dei:EntityPublicFloat) du dernier 10-K : garde-fou pour les nouvelles sociétés.
+    public_float = pf_date = None
+    try:
+        items = [i for i in facts["dei"]["EntityPublicFloat"]["units"]["USD"] if str(i.get("form", "")).startswith("10-K")]
+        it = max(items, key=lambda i: (i["end"], i.get("filed", "")))
+        public_float, pf_date = float(it["val"]), it["end"]
+    except Exception:
+        pass
+    return {"currency": currency_of(facts), "last_fy": last, "hist": hist, "dei_shares": dei_shares, "dei_date": dei_date,
+            "annual_form": raw["revenue"][last][2], "public_float": public_float, "public_float_date": pf_date}
 
 # ============================================================ 5. RATIOS
 def pct(a, b):
@@ -408,7 +475,108 @@ def compute(f, price, mcap_px=None):
         if (r.get("pe") is not None and r["pe"] < 1) or (r.get("p_fcf") is not None and r["p_fcf"] < 0.5):
             for k in ("pe", "p_fcf", "pb", "div_yield"): r.pop(k, None)
             r["valuation_note"] = "valorisation incohérente (devise ou échelle) : non calculée"
+    r["_shares"] = sh          # actions diluées ajustées (échelle, split) : usage interne
     return r
+
+# ============================================================ 5 bis. CAPITALISATION DE SECOURS
+def sec_shares(f, sh_diluted):
+    """Nombre d'actions publié à la SEC pour la capitalisation de secours.
+    Priorité au nombre d'actions en circulation de la page de garde du dernier dépôt (dei),
+    s'il a moins de 200 jours ; sinon actions diluées moyennes du dernier 10-K / 20-F."""
+    if f.get("dei_shares") and f.get("dei_date"):
+        d = pdate(f["dei_date"])
+        if d and (TODAY - d).days <= 200:
+            return f["dei_shares"], f"actions en circulation au {f['dei_date']} (page de garde SEC)"
+    if sh_diluted:
+        return sh_diluted, f"actions diluées FY{f['last_fy']} (10-K / 20-F)"
+    return None, None
+
+FOREIGN_FORMS = {"20-F", "20-F/A", "40-F", "40-F/A"}
+
+# Nombre d'actions repris : au-delà, la société est signalée dans meta.json.
+SHARES_REF_MAX_DAYS = 90
+# Variation de cours d'un fichier à l'autre au-delà de laquelle on soupçonne une division / un regroupement.
+NO_SPLIT_RANGE = (0.55, 1.8)
+SPLIT_FACTORS = [2, 3, 4, 5, 6, 8, 10, 15, 20, 25, 30, 40, 50, 100]
+
+def shares_ref_from_prev(pv, default_date):
+    """Nombre d'actions de référence repris du fichier précédent, avec sa date.
+    Fichiers récents : champ shares_ref. Ancien fichier (17/12) : capitalisation Nasdaq / cours, à la séance du fichier."""
+    s = pv.get("shares_ref")
+    if s and s.get("n") and s.get("date"):
+        return dict(s)
+    if pv.get("mcap_source") in (None, "nasdaq") and pv.get("mcap_bn") and pv.get("price"):
+        return {"n": pv["mcap_bn"] * 1e9 / pv["price"], "date": default_date, "src": "nasdaq",
+                "note": "capitalisation Nasdaq arrondie à 0,1 Md$ / cours"}
+    return None
+
+def split_since_prev(price, pv, ref, f):
+    """Division / regroupement d'actions depuis le fichier précédent.
+    Retourne (facteur, None) : 1 si aucun, k si détecté ET confirmé par la SEC ; (None, motif) si impossible d'ajuster sûrement."""
+    r = price / pv["price"]
+    if NO_SPLIT_RANGE[0] <= r <= NO_SPLIT_RANGE[1]:
+        return 1, None
+    cands = [k for k in SPLIT_FACTORS if 0.8 <= r * k <= 1.25] + [1 / k for k in SPLIT_FACTORS if 0.8 <= r / k <= 1.25]
+    if not cands:
+        return None, f"variation de cours ×{r:.2f} depuis le fichier précédent, sans facteur de division plausible"
+    k = cands[0]
+    dd = pdate(f.get("dei_date")) if f.get("dei_date") else None
+    rd = pdate(ref["date"]) if ref.get("date") else None
+    if f.get("dei_shares") and dd and rd and dd > rd and abs(f["dei_shares"] / ref["n"] / k - 1) < 0.2:
+        return k, None
+    return None, (f"variation de cours ×{r:.2f} (division / regroupement de facteur {k:g} ?) "
+                  "non confirmée par un nombre d'actions SEC postérieur")
+
+def mcap_group(u, f):
+    """Groupes traités à part dans le contrôle de la capitalisation de secours."""
+    if f.get("annual_form") in FOREIGN_FORMS or f.get("currency") != "USD":
+        return "etranger_adr"        # émetteur étranger : ADR (ratio inconnu) ou cotation directe
+    if u.get("other_tickers"):
+        return "plusieurs_classes"   # plusieurs titres cotés pour un même CIK
+    return "standard"
+
+def mcap_comparison(cmp, prev_meta, min_cap):
+    """Compare cours_17/12 × actions SEC à la capitalisation publiée dans le fichier précédent."""
+    groups = {}
+    for g in ("standard", "plusieurs_classes", "etranger_adr"):
+        xs = [c for c in cmp if c["group"] == g]
+        gaps = [abs(c["gap_pct"]) for c in xs]
+        groups[g] = {
+            "n": len(xs),
+            "ecart_median_pct": round(statistics.median(gaps), 2) if gaps else None,
+            "plus_de_10pct": sum(1 for x in gaps if x > 10),
+            "passent_sous_seuil": sum(1 for c in xs if c["prev_mcap_bn"] >= min_cap / 1e9 and c["sec_mcap_bn"] < min_cap / 1e9),
+        }
+    allg = [abs(c["gap_pct"]) for c in cmp]
+    return {
+        "reference": f"fichier du {(prev_meta or {}).get('generated_at', '?')[:10]} (capitalisation Nasdaq, arrondie à 0,1 Md$)",
+        "methode": "cours du fichier de référence × actions SEC, comparé à la capitalisation du fichier de référence",
+        "limite": "le fichier de référence ne contient que les sociétés ≥ seuil : seuls les passages SOUS le seuil sont mesurables",
+        "total": {"n": len(cmp), "ecart_median_pct": round(statistics.median(allg), 2) if allg else None,
+                  "plus_de_10pct": sum(1 for x in allg if x > 10),
+                  "passent_sous_seuil": sum(g["passent_sous_seuil"] for g in groups.values())},
+        "groupes": groups,
+        "ecarts_sup_10pct": sorted([c for c in cmp if abs(c["gap_pct"]) > 10], key=lambda c: -abs(c["gap_pct"])),
+    }
+
+# ============================================================ 5 ter. SECTEUR DE SECOURS (code SIC SEC)
+SIC_DIVISIONS = [(100, 999, "Agriculture, Forestry, Fishing"), (1000, 1499, "Mining"), (1500, 1799, "Construction"),
+                 (2000, 3999, "Manufacturing"), (4000, 4999, "Transportation, Communications, Utilities"),
+                 (5000, 5199, "Wholesale Trade"), (5200, 5999, "Retail Trade"),
+                 (6000, 6799, "Finance"), (7000, 8999, "Services"), (9100, 9999, "Public Administration")]
+
+def sic_sector(cik):
+    """Code SIC publié par la SEC (fiche « submissions »). 6000-6799 = finance."""
+    j = get(f"https://data.sec.gov/submissions/CIK{cik:010d}.json", timeout=(10, 30)).json()
+    sic = int(j["sic"]) if str(j.get("sic") or "").isdigit() else None
+    if sic is None:
+        return None
+    div = next((name for lo, hi, name in SIC_DIVISIONS if lo <= sic <= hi), None)
+    if div is None:
+        return None
+    return {"sector": "Finance" if div == "Finance" else f"{div} (SIC)",
+            "industry": (j.get("sicDescription") or "").strip().title(),
+            "fin_sic": 6000 <= sic <= 6799, "sic": sic}
 
 # ============================================================ 6. CRITÈRES & LISTES
 def test(val, op, th):
@@ -451,10 +619,49 @@ def download_companyfacts():
     url = "https://www.sec.gov/Archives/edgar/daily-index/xbrl/companyfacts.zip"
     log("Téléchargement SEC companyfacts.zip …")
     t0 = time.time()
-    with requests.get(url, headers={"User-Agent": SEC_UA}, stream=True, timeout=600) as r:
-        r.raise_for_status()
-        with open(path, "wb") as fh:
-            for chunk in r.iter_content(1 << 20): fh.write(chunk)
+    # Fichier de ~1,4 Go : une coupure réseau en cours de route est fréquente.
+    # On reprend là où l'on s'est arrêté (en-tête Range) jusqu'à 6 tentatives.
+    if os.path.exists(path):
+        os.remove(path)
+    total, attempts = None, 6
+    for attempt in range(1, attempts + 1):
+        done = os.path.getsize(path) if os.path.exists(path) else 0
+        headers = {"User-Agent": SEC_UA}
+        if done:
+            headers["Range"] = f"bytes={done}-"
+        try:
+            with requests.get(url, headers=headers, stream=True, timeout=(30, 300)) as r:
+                if done and r.status_code == 200:      # le serveur ignore Range : on repart de zéro
+                    done = 0
+                elif done and r.status_code == 416:    # déjà complet
+                    break
+                r.raise_for_status()
+                if r.status_code == 206:
+                    cr = r.headers.get("Content-Range", "")
+                    if "/" in cr and cr.rsplit("/", 1)[1].isdigit():
+                        total = int(cr.rsplit("/", 1)[1])
+                elif r.headers.get("Content-Length", "").isdigit():
+                    total = int(r.headers["Content-Length"])
+                with open(path, "ab" if done else "wb") as fh:
+                    for chunk in r.iter_content(1 << 20):
+                        fh.write(chunk)
+            size = os.path.getsize(path)
+            if total is None or size >= total:
+                break
+            raise IOError(f"incomplet : {size} / {total} octets")
+        except (requests.exceptions.RequestException, IOError) as e:
+            size = os.path.getsize(path) if os.path.exists(path) else 0
+            if attempt == attempts:
+                raise
+            wait = min(60, 10 * attempt)
+            log(f"  coupure ({type(e).__name__}) à {size/1e9:.2f} Go — reprise dans {wait} s "
+                f"(tentative {attempt + 1}/{attempts})")
+            time.sleep(wait)
+    try:
+        with zipfile.ZipFile(path) as z:
+            z.namelist()
+    except zipfile.BadZipFile:
+        raise RuntimeError("companyfacts.zip corrompu après téléchargement")
     log(f"  ok : {os.path.getsize(path)/1e9:.2f} Go en {time.time()-t0:.0f} s")
     return path
 
@@ -476,38 +683,92 @@ def diagnose(facts, label):
                     out.append(f"{tax}:{c} [{unit}] {last.get('end')} = {last.get('val')}")
     log(f"  DIAG {label} :\n    " + "\n    ".join(sorted(out)[:80]))
 
+def load_prev():
+    """Fichier publié précédent (branche « data ») : secteur repris et contrôle de la capitalisation."""
+    p = os.environ.get("PREV_SCREEN")
+    if not p or not os.path.exists(p):
+        log("Fichier précédent : absent (ni secteur repris, ni comparaison de capitalisation)")
+        return None, {}
+    try:
+        d = json.load(open(p, encoding="utf-8"))
+        rows = {x["ticker"]: x for x in d.get("rows") or []}
+        meta = d.get("meta") or {}
+        log(f"Fichier précédent : {len(rows)} sociétés, généré le {meta.get('generated_at')}")
+        return meta, rows
+    except Exception as e:
+        log(f"  ! Fichier précédent illisible ({e})")
+        return None, {}
+
 def main():
     errors = []
+    skipped = {}                                   # motif -> tickers
+    def skip(reason, ticker, detail=None):
+        skipped.setdefault(reason, []).append(ticker)
+        log(f"  - {ticker} sauté ({reason})" + (f" : {detail}" if detail else ""))
+    dq = CRIT["data_quality"]
+    min_cap = CRIT["universe"]["min_market_cap_bn_usd"] * 1e9
+    if not os.environ.get("SEC_USER_AGENT"):
+        log("  ! SEC_USER_AGENT non défini : User-Agent par défaut (adresse noreply) utilisé")
+
+    prev_meta, prev = load_prev()
+    prev_file_date = ((prev_meta or {}).get("generated_at") or "")[:10] or None
+    _ps = nyse.session_of_meta(prev_meta) if prev_meta else None
+    prev_session = _ps.isoformat() if _ps else prev_file_date
+    expected = nyse.last_completed_session()
+    open_now = nyse.market_open_now()
     uni = load_universe()
     sp = load_sp500()
 
-    # Cours
-    px = {}
+    # ---------------------------------------------------------------- Cours (datés par séance)
+    px, nas, price_src = {}, {}, []
     try:
-        px = prices_nasdaq(); log(f"Cours Nasdaq.com : {len(px)} actions")
+        nas = prices_nasdaq(); log(f"Cours Nasdaq.com : {len(nas)} actions")
     except Exception as e:
         log(f"  ! Nasdaq.com indisponible : {e}")
+    session, session_src = session_in_data(expected)
+    log(f"Séance attendue (calendrier NYSE) : {expected} · séance présente dans les cours : {session} ({session_src})")
+    if nas and not open_now:
+        for k, v in nas.items(): px[k] = {**v, "px_date": None}   # Nasdaq ne date pas ses cours
+        price_src.append("Nasdaq.com")
+    elif nas:
+        log("  Marché ouvert : cours Nasdaq intrajournaliers ignorés (secteur et nombre d'actions implicite conservés)")
     missing_px = [u["ticker"] for k, u in uni.items() if k not in px]
     if len(missing_px) > 0.2 * len(uni):
         log(f"Secours Yahoo pour {len(missing_px)} tickers …")
-        px.update(prices_yahoo(missing_px))
-    cov_px = sum(1 for k in uni if k in px) / max(1, len(uni))
-    log(f"Couverture des cours : {cov_px:.0%}")
+        for k, v in prices_yahoo(missing_px, session).items():
+            n = nas.get(k)
+            if n:   # secteur Nasdaq ; capitalisation recalée sur la clôture (actions implicites Nasdaq)
+                v.update(sector=n["sector"], industry=n["industry"], country=n["country"])
+                if n.get("mcap") and n.get("price"): v["mcap"] = n["mcap"] / n["price"] * v["price"]
+            px[k] = v
+        price_src.append("Yahoo Finance (secours)")
+    n_stale = sum(1 for k in uni if k in px and px[k].get("px_date") not in (None, session))
+    n_undated = sum(1 for k in uni if k in px and px[k].get("px_date") is None)
+    cov_px = sum(1 for k in uni if k in px and px[k].get("px_date") in (None, session)) / max(1, len(uni))
+    log(f"Couverture des cours de la séance du {session} : {cov_px:.1%} "
+        f"({n_stale} cours d'une séance antérieure exclus, {n_undated} cours non datés par la source)")
 
-    # Fondamentaux
+    # ---------------------------------------------------------------- Fondamentaux
     zpath = os.environ.get("COMPANYFACTS_ZIP") or download_companyfacts()
     z = zipfile.ZipFile(zpath)
     names = set(z.namelist())
-    min_cap = CRIT["universe"]["min_market_cap_bn_usd"] * 1e9
     rows, n_try, n_fund = [], 0, 0
     n_big, n_big_ok = 0, 0
+    prev_in_uni, prev_ok = 0, 0
+    cmp, need_sic = [], []
+    splits, stale_refs, new_entries = [], [], []
+    def H_end(f): return f["hist"][f["last_fy"]]["end"]
     for k, u in uni.items():
         p = px.get(k) or {}
-        price = p.get("price")
+        price = p.get("price") if p.get("px_date") in (None, session) else None
+        pv = prev.get(u["ticker"])
+        prev_in_uni += pv is not None
         # Pré-filtre capitalisation avec la donnée Nasdaq (quand elle existe) pour éviter de lire 6 000 fichiers
-        if p.get("mcap") is not None and p["mcap"] < min_cap * 0.5: continue
+        if pv is None and p.get("mcap") is not None and p["mcap"] < min_cap * 0.5: continue
         fn = f"CIK{u['cik']:010d}.json"
-        if fn not in names: continue
+        if fn not in names:
+            if pv: skip("dossier XBRL absent", u["ticker"])
+            continue
         n_try += 1
         big = p.get("mcap") is not None and p["mcap"] >= min_cap
         n_big += big
@@ -516,50 +777,206 @@ def main():
             if u["ticker"] in DIAG: diagnose(facts, u["ticker"])
             f = fundamentals(facts)
         except Exception as e:
-            f = None
-        if not f: continue
+            skip("erreur de lecture XBRL", u["ticker"], f"{type(e).__name__}: {e}"[:200])
+            continue
+        if not f:
+            if pv: skip("fondamentaux absents ou dernier rapport annuel de plus de 550 jours", u["ticker"])
+            continue
         n_fund += 1
         n_big_ok += big
-        r = compute(f, price, p.get("mcap"))
-        mcap = p.get("mcap") or r.get("mcap_calc")
-        if mcap is None or mcap < min_cap: continue
-        ev = evaluate(r)
-        H = f["hist"]
-        hist = {str(y): {kk: (r2(vv, 0) if isinstance(vv, float) and abs(vv) > 1000 else (r2(vv, 3) if isinstance(vv, float) else vv))
-                         for kk, vv in H[y].items()} for y in sorted(H)}
-        flag = None
-        if r.get("valuation_note", "").startswith("valorisation incohérente"):
-            flag = r["valuation_note"]
-        elif r.get("split_factor"):
-            flag = f"division d'actions détectée après le dernier 10-K (facteur {r['split_factor']}) : BPA et actions ajustés"
-        elif p.get("mcap") and r.get("mcap_calc"):
-            ratio = r["mcap_calc"] / p["mcap"]
-            if ratio > 2 or ratio < 0.5: flag = "capitalisation incohérente (classes d'actions multiples ?) : vérifier PER et P/FCF"
-        rows.append({
-            "ticker": u["ticker"], "cik": u["cik"], "name": u["name"], "exchange": u["exchange"],
-            "sp500": k in sp, "sector": (CRIT.get("sector_overrides", {}).get(u["ticker"]) or CRIT.get("sector_overrides", {}).get(k) or {}).get("sector") or p.get("sector", ""), "industry": p.get("industry", ""), "country": p.get("country", ""),
-            "price": r2(price), "mcap_bn": r2(mcap / 1e9, 1), "currency": f["currency"], "last_fy": f["last_fy"],
-            "last_fy_end": H[f["last_fy"]]["end"],
-            "metrics": {kk: (r2(vv) if isinstance(vv, float) else vv) for kk, vv in r.items() if kk != "mcap_calc"},
-            "quality_fails": ev["quality"]["fails"], "quality_missing": ev["quality"]["missing"],
-            "price_fails": ev["price"]["fails"],
-            "checks": {**ev["quality"]["checks"], **ev["price"]["checks"]},
-            "lists": ev["lists"], "flag": flag, "hist": hist,
-        })
-    cov_f = n_big_ok / max(1, n_big)
-    log(f"Fondamentaux lus : {n_fund}/{n_try} dossiers · couverture des sociétés ≥ seuil (selon Nasdaq) : {n_big_ok}/{n_big} ({cov_f:.0%}) · retenues (≥ {CRIT['universe']['min_market_cap_bn_usd']} Md$) : {len(rows)}")
+        prev_ok += pv is not None
+        try:
+            r = compute(f, price, p.get("mcap"))
+            sh_sec, sh_src = sec_shares(f, r.get("_shares"))
+            grp = mcap_group(u, f)
+            # Contrôle : cours du fichier précédent × actions SEC  vs  capitalisation du fichier précédent
+            if pv and pv.get("price") and pv.get("mcap_bn") and sh_sec:
+                sec_bn = pv["price"] * sh_sec / 1e9
+                cmp.append({"ticker": u["ticker"], "group": grp, "prev_mcap_bn": pv["mcap_bn"],
+                            "sec_mcap_bn": round(sec_bn, 2), "gap_pct": round((sec_bn / pv["mcap_bn"] - 1) * 100, 1),
+                            "actions": sh_src, "autres_titres": u.get("other_tickers") or []})
+            if not price:
+                if pv: skip("pas de cours de la séance", u["ticker"])
+                continue
+            # Capitalisation : Nasdaq du jour > actions de référence reprises (datées, ajustées des divisions)
+            #                  > nouvelles sociétés : cours × actions SEC, sous garde-fous.
+            split_flag, mcap_note = None, None
+            if p.get("mcap"):
+                mcap, mcap_src = p["mcap"], "nasdaq"
+                ref = {"n": round(mcap / price), "date": session.isoformat(), "src": "nasdaq"}
+            elif pv:
+                ref = shares_ref_from_prev(pv, prev_session)
+                if not ref:
+                    skip("pas de nombre d'actions de référence dans le fichier précédent", u["ticker"]); continue
+                fct, why = split_since_prev(price, pv, ref, f)
+                if fct is None:
+                    skip("division / regroupement d'actions non ajustable sûrement", u["ticker"], why); continue
+                if fct != 1:
+                    ref["n"] *= fct
+                    ref["split"] = {"facteur": fct, "detecte_le": session.isoformat()}
+                    split_flag = f"division / regroupement d'actions détecté (facteur {fct:g}) : nombre d'actions repris ajusté"
+                    splits.append({"ticker": u["ticker"], "facteur": fct})
+                    log(f"  {u['ticker']} : division / regroupement de facteur {fct:g} détecté et confirmé par la SEC")
+                ref["n"] = round(ref["n"])
+                mcap, mcap_src = ref["n"] * price, "reprise"
+                age = (TODAY - pdate(ref["date"])).days if ref.get("date") else None
+                mcap_note = f"actions de référence {ref['src']} du {ref.get('date')} × clôture du {session.isoformat()}"
+                if age is None or age > SHARES_REF_MAX_DAYS:
+                    stale_refs.append({"ticker": u["ticker"], "date": ref.get("date"), "jours": age})
+            else:
+                mcap_sec = price * sh_sec if sh_sec else None
+                if mcap_sec is None or mcap_sec < min_cap:
+                    continue                                   # pas candidate à l'univers
+                if grp != "standard":
+                    skip("nouvelle société étrangère / ADR" if grp == "etranger_adr" else "nouvelle société à plusieurs titres cotés",
+                         u["ticker"], f"cours × actions SEC = {mcap_sec/1e9:.1f} Md$ (non fiable sans Nasdaq)"); continue
+                pf = f.get("public_float")
+                if not pf:
+                    skip("nouvelle société sans public float SEC", u["ticker"], f"cours × actions SEC = {mcap_sec/1e9:.1f} Md$"); continue
+                # Nombre d'actions RÉCENT obligatoire (page de garde du dernier dépôt, < 200 jours) : un nombre
+                # tiré du dernier rapport annuel ignore une division / un regroupement postérieur (cas ALIT 1:20).
+                if not (f.get("dei_shares") and f.get("dei_date") and (TODAY - pdate(f["dei_date"])).days <= 200):
+                    skip("nouvelle société : nombre d'actions récent (page de garde SEC) absent", u["ticker"],
+                         f"dernier nombre publié au {f.get('dei_date') or '—'}"); continue
+                sh_sec, sh_src = f["dei_shares"], f"actions en circulation au {f['dei_date']} (page de garde SEC)"
+                mcap_sec = price * sh_sec
+                if mcap_sec < min_cap: continue
+                # Cohérence avec résultat net / BPA dilué du dernier exercice : écart > ×2 = division,
+                # regroupement ou erreur d'échelle impossible à ajuster sûrement -> société sautée.
+                hl = f["hist"][f["last_fy"]]
+                ni, eps = hl.get("net_income"), hl.get("eps")
+                if ni and eps and (ni > 0) == (eps > 0):
+                    implied = ni / eps
+                    if not (0.5 <= sh_sec / implied <= 2):
+                        skip("nouvelle société : nombre d'actions SEC incohérent avec résultat net / BPA", u["ticker"],
+                             f"{sh_sec:,.0f} actions contre {implied:,.0f} implicites"); continue
+                else:
+                    skip("nouvelle société : nombre d'actions SEC invérifiable (résultat net ou BPA absent)", u["ticker"]); continue
+                if mcap_sec > 5 * pf:
+                    skip("nouvelle société : capitalisation > 5 × public float", u["ticker"],
+                         f"{mcap_sec/1e9:.1f} Md$ contre public float {pf/1e9:.2f} Md$ au {f['public_float_date']}"); continue
+                mcap, mcap_src = mcap_sec, "sec"
+                ref = {"n": round(sh_sec), "date": f.get("dei_date") or H_end(f), "src": "sec"}
+                mcap_note = f"{sh_src} × clôture du {session.isoformat()} (public float {pf/1e9:.2f} Md$ au {f['public_float_date']})"
+            if mcap < min_cap: continue
+            if pv is None: new_entries.append(u["ticker"])
+            ev = evaluate(r)
+            H = f["hist"]
+            hist = {str(y): {kk: (r2(vv, 0) if isinstance(vv, float) and abs(vv) > 1000 else (r2(vv, 3) if isinstance(vv, float) else vv))
+                             for kk, vv in H[y].items()} for y in sorted(H)}
+            flag = None
+            if r.get("valuation_note", "").startswith("valorisation incohérente"):
+                flag = r["valuation_note"]
+            elif r.get("split_factor"):
+                flag = f"division d'actions détectée après le dernier 10-K (facteur {r['split_factor']}) : BPA et actions ajustés"
+            elif p.get("mcap") and r.get("mcap_calc"):
+                ratio = r["mcap_calc"] / p["mcap"]
+                if ratio > 2 or ratio < 0.5: flag = "capitalisation incohérente (classes d'actions multiples ?) : vérifier PER et P/FCF"
+            elif split_flag:
+                flag = split_flag
+            elif mcap_src == "reprise" and any(s["ticker"] == u["ticker"] for s in stale_refs):
+                flag = f"nombre d'actions de référence de plus de {SHARES_REF_MAX_DAYS} jours : capitalisation à vérifier"
+            # Secteur : Nasdaq du jour > criteria.json > dernier secteur connu (daté) > code SIC SEC
+            ov = CRIT.get("sector_overrides", {}).get(u["ticker"]) or CRIT.get("sector_overrides", {}).get(k) or {}
+            sector, industry, country = p.get("sector", ""), p.get("industry", ""), p.get("country", "")
+            fin_sic, sector_src = None, None
+            if ov.get("sector"):
+                sector, sector_src = ov["sector"], {"src": "criteria.json"}
+            elif sector:
+                sector_src = {"src": "nasdaq", "date": TODAY.isoformat()}
+            elif pv and pv.get("sector"):
+                sector, industry = pv["sector"], pv.get("industry", "")
+                country = country or pv.get("country", "")
+                fin_sic = pv.get("fin_sic")
+                old = pv.get("sector_src") or {"src": "nasdaq", "date": prev_file_date}
+                sector_src = {"src": "repris", "date": old.get("date"), "origine": "nasdaq"} if old.get("src") == "nasdaq" else old
+            row = {
+                "ticker": u["ticker"], "cik": u["cik"], "name": u["name"], "exchange": u["exchange"],
+                "sp500": k in sp, "sector": sector, "industry": industry, "country": country,
+                "sector_src": sector_src, "fin_sic": fin_sic,
+                "price": r2(price), "price_date": (p.get("px_date") or session).isoformat(),
+                "mcap_bn": r2(mcap / 1e9, 1), "mcap_source": mcap_src,
+                "mcap_note": mcap_note, "shares_ref": ref,
+                "currency": f["currency"], "last_fy": f["last_fy"],
+                "last_fy_end": H[f["last_fy"]]["end"],
+                "metrics": {kk: (r2(vv) if isinstance(vv, float) else vv) for kk, vv in r.items()
+                            if kk != "mcap_calc" and not kk.startswith("_")},
+                "quality_fails": ev["quality"]["fails"], "quality_missing": ev["quality"]["missing"],
+                "price_fails": ev["price"]["fails"],
+                "checks": {**ev["quality"]["checks"], **ev["price"]["checks"]},
+                "lists": ev["lists"], "flag": flag, "hist": hist,
+            }
+            if not sector_src: need_sic.append(row)
+            rows.append(row)
+        except Exception as e:
+            skip("erreur de calcul", u["ticker"], f"{type(e).__name__}: {e}"[:200])
+    log(f"Fondamentaux lus : {n_fund}/{n_try} dossiers · retenues (≥ {CRIT['universe']['min_market_cap_bn_usd']} Md$) : {len(rows)}")
+    by_ex = {}
+    for x in rows: by_ex[x["exchange"]] = by_ex.get(x["exchange"], 0) + 1
+    log("Sociétés retenues par place : " + json.dumps(by_ex, ensure_ascii=False))
+    log(f"Nouvelles entrées dans l'univers ({len(new_entries)}) : " + ", ".join(
+        f"{x['ticker']} {x['mcap_bn']} Md$" for x in rows if x["ticker"] in set(new_entries)))
+    if splits: log(f"Divisions / regroupements ajustés : {splits}")
+    if stale_refs: log(f"Actions de référence de plus de {SHARES_REF_MAX_DAYS} jours : {len(stale_refs)}")
+    for t in (os.environ.get("CASE_TICKERS") or "BABA,VALE,BRK-B,CWEN,ONC,NBTX").split(","):
+        x = next((y for y in rows if y["ticker"] == t), None)
+        why = next((m for m, ts in skipped.items() if t in ts), None)
+        log(f"  [cas {t}] " + (f"retenue · capi {x['mcap_bn']} Md$ ({x['mcap_source']} : {x['mcap_note']}) · secteur {x['sector']}"
+                              if x else f"absente · {why or 'sous le seuil ou hors univers'}"))
 
-    dq = CRIT["data_quality"]
-    if cov_px < dq["min_price_coverage"]: errors.append(f"Couverture des cours trop faible : {cov_px:.0%}")
-    if cov_f < dq["min_fundamental_coverage"]: errors.append(f"Couverture des fondamentaux trop faible : {cov_f:.0%}")
+    # ---------------------------------------------------------------- Secteur par code SIC (sociétés sans historique)
+    sector_missing = []
+    # Le code SIC ne sert qu'à repérer la finance (6000-6799) pour le filtre banques / assurances.
+    if need_sic: log(f"Secteur : {len(need_sic)} sociétés sans secteur Nasdaq ni historique → code SIC SEC (finance uniquement)")
+    for row in need_sic:
+        try:
+            s = sic_sector(row["cik"])
+        except Exception as e:
+            s = None; log(f"  ! SIC {row['ticker']} : {e}")
+        if s and s["fin_sic"]:
+            row.update(sector="Finance", industry=s["industry"], fin_sic=True,
+                       sector_src={"src": "sic", "sic": s["sic"], "date": TODAY.isoformat()})
+        else:
+            if s: row.update(fin_sic=False, industry=s["industry"])
+            sector_missing.append(row["ticker"])
+            log(f"  - {row['ticker']} : secteur non trouvé, laissé vide" + (f" (SIC {s['sic']}, hors finance)" if s else ""))
+
+    # ---------------------------------------------------------------- Contrôle de la capitalisation de secours
+    mc = mcap_comparison(cmp, prev_meta, min_cap) if cmp else None
+    if mc:
+        json.dump(mc, open(os.path.join(OUT, "mcap_comparison.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+        log(f"CONTRÔLE CAPITALISATION (cours × actions SEC vs {mc['reference']}) :")
+        for g, s in [("total", mc["total"])] + list(mc["groupes"].items()):
+            log(f"  {g:18s} n={s['n']:5d}  écart médian={s['ecart_median_pct']} %  >10 %={s['plus_de_10pct']}  "
+                f"passent sous {CRIT['universe']['min_market_cap_bn_usd']} Md$={s['passent_sous_seuil']}")
+        for c in mc["ecarts_sup_10pct"][:25]:
+            log(f"    {c['ticker']:7s} {c['group']:18s} {c['gap_pct']:+8.1f} %  Nasdaq {c['prev_mcap_bn']} Md$ / SEC {c['sec_mcap_bn']} Md$ ({c['actions']})")
+
+    # ---------------------------------------------------------------- Contrôle qualité (corrigé, pas assoupli)
+    cov_nasdaq = n_big_ok / n_big if n_big else None
+    cov_prev = prev_ok / prev_in_uni if prev_in_uni else None
+    if cov_prev is not None:
+        cov_f, basis, thr_f = cov_prev, "sociétés du fichier précédent toujours cotées", dq["min_fundamental_coverage"]
+    elif cov_nasdaq is not None:
+        cov_f, basis, thr_f = cov_nasdaq, "sociétés ≥ seuil selon Nasdaq", dq["min_fundamental_coverage_nasdaq"]
+    else:
+        cov_f, basis, thr_f = None, "non mesurable", None
+    log(f"Couverture des fondamentaux : {cov_f:.1%} ({basis})" if cov_f is not None else "Couverture des fondamentaux : non mesurable")
+    if cov_px < dq["min_price_coverage"]:
+        errors.append(f"Couverture des cours de la séance du {session} trop faible : {cov_px:.1%} (seuil {dq['min_price_coverage']:.0%})")
+    if cov_f is None:
+        errors.append("Couverture des fondamentaux non mesurable (ni fichier précédent, ni capitalisations Nasdaq)")
+    elif cov_f < thr_f:
+        errors.append(f"Couverture des fondamentaux trop faible : {cov_f:.1%} (seuil {thr_f:.0%}, base : {basis})")
     if len(rows) < dq["min_universe_size"]: errors.append(f"Univers anormalement petit : {len(rows)} sociétés")
+    if prev and len(rows) < (1 - dq["max_universe_drop"]) * len(prev):
+        errors.append(f"Univers en baisse de plus de {dq['max_universe_drop']:.0%} : {len(rows)} sociétés contre {len(prev)} dans le fichier précédent")
     miss = sum(1 for x in rows if x["quality_missing"] >= 3)
     if rows and miss / len(rows) > 0.25:
         errors.append(f"{miss} sociétés ({miss/len(rows):.0%}) ont 3 critères qualité ou plus sans donnée")
 
     # Métadonnées pour la fiche (logo, création, pays, description) — jamais bloquant
     try:
-        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
         import metadata
         store = metadata.enrich(rows, log)
         json.dump(store, open(os.path.join(OUT, "companies.json"), "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))
@@ -569,7 +986,7 @@ def main():
     # Taux de change EUR/USD de référence BCE (page Portefeuille) — jamais bloquant
     fx = None
     try:
-        xml = get("https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml", ua="Mozilla/5.0 Stock-Ing", timeout=30).text
+        xml = get("https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml", ua="Mozilla/5.0 Stock-Ing", timeout=(10, 30)).text
         d_ = re.search(r"time=['\"]([\d-]+)['\"]", xml); u_ = re.search(r"currency=['\"]USD['\"]\s+rate=['\"]([\d.]+)['\"]", xml)
         if u_:
             fx = {"usd_per_eur": float(u_.group(1)), "date": d_.group(1) if d_ else None, "source": "BCE (taux de référence)"}
@@ -579,24 +996,45 @@ def main():
 
     rows.sort(key=lambda x: (x["quality_fails"] + x["price_fails"], -(x["mcap_bn"] or 0)))
     counts = {L: sum(1 for x in rows if L in x["lists"]) for L in "ABCD"}
-    meta = {"generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "n": len(rows),
-            "sp500_tagged": sum(1 for x in rows if x["sp500"]), "lists": counts,
-            "coverage": {"prices": round(cov_px, 3), "fundamentals": round(cov_f, 3)},
-            "sources": ["SEC EDGAR companyfacts (10-K / 20-F)", "SEC company_tickers_exchange",
-                        "Nasdaq.com screener (cours)", "github.com/datasets/s-and-p-500-companies"],
-            "criteria_version": CRIT["version"], "fx": fx, "errors": errors, "log": LOG[-40:]}
+    def tally(key):
+        out = {}
+        for x in rows:
+            v = x[key]["src"] if isinstance(x[key], dict) else (x[key] or "aucun")
+            out[v] = out.get(v, 0) + 1
+        return out
+    sources = ["SEC EDGAR companyfacts (10-K / 20-F)", "SEC company_tickers_exchange"] + price_src + \
+              ["github.com/datasets/s-and-p-500-companies"] + (["SEC submissions (code SIC)"] if need_sic else [])
+    n_skipped = sum(len(v) for v in skipped.values())
+    log(f"Sociétés sautées : {n_skipped} " + json.dumps({kk: len(v) for kk, v in skipped.items()}, ensure_ascii=False))
+    meta = {"generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            "session_date": session.isoformat(), "session_source": session_src, "expected_session": expected.isoformat(),
+            "n": len(rows), "sp500_tagged": sum(1 for x in rows if x["sp500"]), "lists": counts,
+            "coverage": {"prices": round(cov_px, 3), "fundamentals": round(cov_f, 3) if cov_f is not None else None,
+                         "fundamentals_basis": basis,
+                         "fundamentals_nasdaq": round(cov_nasdaq, 3) if cov_nasdaq is not None else None,
+                         "thresholds": {"prices": dq["min_price_coverage"], "fundamentals": thr_f}},
+            "prices_stale": n_stale, "prices_undated": n_undated,
+            "mcap_sources": tally("mcap_source"), "sector_sources": tally("sector_src"), "sector_missing": sector_missing,
+            "skipped": {"total": n_skipped, "par_motif": {kk: len(v) for kk, v in skipped.items()},
+                        "tickers": {kk: v[:100] for kk, v in skipped.items()}},
+            "mcap_check": {kk: vv for kk, vv in mc.items() if kk != "ecarts_sup_10pct"} if mc else None,
+            "by_exchange": by_ex, "new_entries": new_entries, "splits_adjusted": splits,
+            "shares_ref_stale": {"limite_jours": SHARES_REF_MAX_DAYS, "n": len(stale_refs), "societes": stale_refs[:200]},
+            "sources": sources, "criteria_version": CRIT["version"], "fx": fx, "errors": errors, "log": LOG[-60:]}
     json.dump({"meta": meta, "rows": rows}, open(os.path.join(OUT, "screen.json"), "w", encoding="utf-8"),
               ensure_ascii=False, separators=(",", ":"))
     json.dump(meta, open(os.path.join(OUT, "meta.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
     log(f"Listes : {counts}")
     for t in (os.environ.get("CHECK_TICKERS") or "AAPL,V,DPZ,KO,GOOGL,TTE").split(","):
         x = next((y for y in rows if y["ticker"] == t), None)
-        if x: log(f"  [{t}] FY{x['last_fy']} {json.dumps(x['metrics'], ensure_ascii=False)} listes={x['lists']} flag={x['flag']} meta={json.dumps(x.get('meta'), ensure_ascii=False)[:400]}")
+        if x: log(f"  [{t}] FY{x['last_fy']} capi {x['mcap_bn']} Md$ ({x['mcap_source']}) secteur={x['sector']} ({x['sector_src']}) "
+                  f"{json.dumps(x['metrics'], ensure_ascii=False)[:300]} listes={x['lists']} flag={x['flag']}")
         else: log(f"  [{t}] absent")
     if errors:
         open(os.path.join(OUT, "errors.txt"), "w", encoding="utf-8").write("\n".join(errors))
         log("ERREURS QUALITÉ DES DONNÉES :\n  - " + "\n  - ".join(errors))
         sys.exit(1)
+
 
 if __name__ == "__main__":
     main()

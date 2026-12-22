@@ -154,7 +154,9 @@ td.sec{font-family:var(--serif);font-size:13.5px;color:var(--ink-2);text-align:l
 <div class="md" id="md" onclick="if(event.target===this)closeMd()"><div class="mdc" id="mdc"></div></div>
 
 <script>
-const DATA_URLS=['https://raw.githubusercontent.com/MassimoEpicureo/stock-ing/data/screen.json','data/screen.json'];
+// ?donnees=test : aperçu des données publiées par un run de branche (branche « data-test »)
+const DATA_BRANCH=new URLSearchParams(location.search).get('donnees')==='test'?'data-test':'data';
+const DATA_URLS=[`https://raw.githubusercontent.com/MassimoEpicureo/stock-ing/${DATA_BRANCH}/screen.json`].concat(DATA_BRANCH==='data'?['data/screen.json']:[]);
 const CRIT_URLS=['criteria.json','https://raw.githubusercontent.com/MassimoEpicureo/stock-ing/main/criteria.json'];
 let CRIT=null, ROWS=[], META=null, TH={}, tab='A', sortKey=null, sortDir=1, limit=150;
 
@@ -199,8 +201,14 @@ async function init(){
   resetCrit(true);
   const secs=[...new Set(ROWS.map(r=>r.sector).filter(Boolean))].sort();
   document.getElementById('sector').innerHTML='<option value="">tous</option>'+secs.map(s=>`<option>${esc(s)}</option>`).join('');
-  const dt=new Date(META.generated_at);
-  document.getElementById('stat').textContent=`${META.n.toLocaleString('fr-FR')} sociétés · ${dt.toLocaleDateString('fr-FR')}`;
+  // Date de la séance de clôture contenue dans les données (anciens fichiers : date de génération)
+  const ses=META.session_date||null;
+  const sesTxt=ses?frDate(ses):new Date(META.generated_at).toLocaleDateString('fr-FR');
+  const st=document.getElementById('stat');
+  st.textContent=`${META.n.toLocaleString('fr-FR')} sociétés · ${ses?'Données au':'Données générées le'} ${sesTxt}`+(DATA_BRANCH!=='data'?' · APERÇU (data-test)':'');
+  st.title=`Cours de clôture de la séance du ${sesTxt} · calcul du ${new Date(META.generated_at).toLocaleString('fr-FR')}`
+    +(META.coverage?` · couverture : cours ${Math.round(META.coverage.prices*100)} %, fondamentaux ${META.coverage.fundamentals!=null?Math.round(META.coverage.fundamentals*100)+' %':'—'}`:'')
+    +(META.skipped?` · ${META.skipped.total} sociétés sautées`:'');
   if(META.errors&&META.errors.length) document.getElementById('alert').innerHTML=`<div class="alert">${META.errors.map(esc).join('<br>')}</div>`;
   render();
   openFromHash();
@@ -208,6 +216,12 @@ async function init(){
 /* index.html#KO ouvre directement la fiche (lien depuis la page Portefeuille) */
 function openFromHash(){ const t=decodeURIComponent(location.hash.slice(1)).toUpperCase(); if(t&&ROWS.some(r=>r.ticker===t)) openMd(t); }
 window.addEventListener('hashchange',openFromHash);
+function frDate(iso){ const m=/^(\d{4})-(\d{2})-(\d{2})/.exec(iso||''); return m?`${m[3]}/${m[2]}/${m[1]}`:''; }
+/* Origine du secteur quand il ne vient pas de Nasdaq le jour même */
+function sectorNote(r){ const s=r.sector_src; if(!s) return '';
+  if(s.src==='repris') return `secteur repris du fichier du ${frDate(s.date)} (Nasdaq indisponible)`;
+  if(s.src==='sic') return `secteur d'après le code SIC ${s.sic} publié par la SEC`;
+  return ''; }
 function esc(s){ return String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
 function toggleTheme(){ const t=document.documentElement.dataset.theme==='dark'?'light':'dark'; document.documentElement.dataset.theme=t; try{localStorage.setItem('si-theme',t);}catch(e){} }
 
@@ -245,7 +259,7 @@ function filtered(){
   const res=[];
   for(const r of ROWS){
     if(sp&&!r.sp500) continue; if((r.mcap_bn||0)<mc) continue; if(sec&&r.sector!==sec) continue;
-    if(noFin&&FIN.test(r.industry||'')) continue;
+    if(noFin&&(r.fin_sic||FIN.test(r.industry||''))) continue;
     if(q && !(r.ticker.toLowerCase().includes(q)||r.name.toLowerCase().includes(q))) continue;
     const e=evalRow(r); if(tab==='FAV'){ if(!FAV.has(r.ticker)) continue; } else if(tab!=='ALL' && !e.lists.includes(tab)) continue;
     res.push({r,e});
@@ -285,7 +299,7 @@ function render(){
     const cells=COLS.map(([k])=>{
       if(k==='fav') return `<td><button class="star ${FAV.has(r.ticker)?'on':''}" title="Favori" onclick="toggleFav('${r.ticker}',event)">${FAV.has(r.ticker)?'★':'☆'}</button></td>`;
       if(k==='ticker') return `<td class="tk">${logoHTML(r)}<b>${esc(r.ticker)}</b></td>`;
-      if(k==='sector') return `<td class="sec" title="${esc(r.industry||'')}">${esc(sectFR(r.sector))}</td>`;
+      if(k==='sector'){ const sn=sectorNote(r); return `<td class="sec" title="${esc((r.industry||'')+(sn?' — '+sn:''))}">${esc(sectFR(r.sector))}${sn?'<sup style="color:var(--ink-3)">*</sup>':''}</td>`; }
       if(k==='name') return `<td class="nm" title="${esc(r.name)}">${esc(r.name)}${r.sp500?'<span class="tag sp">S&P</span>':''}${r.flag?'<span class="tag" title="'+esc(r.flag)+'">!</span>':''}</td>`;
       if(k==='fails') return `<td>${e.fails}</td>`;
       if(k==='lists') return `<td>${e.lists.map(l=>`<span class="L ${l}">${l}</span>`).join('')}</td>`;
@@ -320,7 +334,7 @@ function openMd(t){
     chartHTML('Marge nette', ys, nm, '%', false)].join('');
   const mt=r.meta||{}, iso=mt.country||mt.hq_country;
   const facts=[iso?`${flagHTML(iso)}<b>${esc(iso.toUpperCase())}</b>`:'', mt.founded?`Fondée en <b>${mt.founded}</b>`:'',
-    `${esc(sectFR(r.sector))}${r.industry?' · '+esc(r.industry):''}`, mt.website?`<a href="${esc(mt.website)}" target="_blank" rel="noopener">site officiel ↗</a>`:''].filter(Boolean).map(x=>`<span>${x}</span>`).join('<span style="color:var(--rule)">|</span>');
+    `${esc(sectFR(r.sector))}${r.industry?' · '+esc(r.industry):''}${sectorNote(r)?` <span class="lbl">(${esc(sectorNote(r))})</span>`:''}`, mt.website?`<a href="${esc(mt.website)}" target="_blank" rel="noopener">site officiel ↗</a>`:''].filter(Boolean).map(x=>`<span>${x}</span>`).join('<span style="color:var(--rule)">|</span>');
   const desc=mt.desc?`<p class="desc">${esc(mt.desc.text)} ${mt.desc.url?`<a href="${esc(mt.desc.url)}" target="_blank" rel="noopener">${mt.desc.url.includes('wikidata')?'Wikidata':'Wikipédia'}${mt.desc.lang==='en'?' (en)':''} ↗</a>`:''}</p>`:'<p class="desc" style="color:var(--ink-3)">Description non trouvée.</p>';
   const sec=`https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany&CIK=${r.cik}&type=10-K&dateb=&owner=include&count=40`;
   document.getElementById('mdc').innerHTML=`
@@ -330,7 +344,7 @@ function openMd(t){
       <button class="linkbtn" onclick="closeMd()">fermer ✕</button></div>
     <div class="facts">${facts}</div>
     ${desc}
-    <p class="sub">Cours ${fmt(r.price,'price')} $ · capi ${fmt(r.mcap_bn)} Md$ · dernier exercice FY${r.last_fy} (clos le ${r.last_fy_end}) · listes : ${e.lists.join(', ')||'aucune'}</p>
+    <p class="sub">Cours ${fmt(r.price,'price')} $${r.price_date?' (clôture du '+frDate(r.price_date)+')':''} · capi ${fmt(r.mcap_bn)} Md$${(r.mcap_source&&r.mcap_source!=='nasdaq'&&r.mcap_note)?' <span class="lbl">('+esc(r.mcap_note)+')</span>':''} · dernier exercice FY${r.last_fy} (clos le ${r.last_fy_end}) · listes : ${e.lists.join(', ')||'aucune'}</p>
     ${r.flag?`<p class="flag">⚠ ${esc(r.flag)}</p>`:''}
     <div class="chk">${chk}</div>
     <p class="lbl" style="margin-bottom:6px">Évolution sur ${ys.length} exercices</p>
