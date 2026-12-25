@@ -1,0 +1,276 @@
+{
+ "generated_at": "2026-12-25T02:44:37+00:00",
+ "session_date": "2026-12-24",
+ "session_source": "cours de clôture SPY (Yahoo)",
+ "expected_session": "2026-12-24",
+ "n": 1677,
+ "sp500_tagged": 485,
+ "lists": {
+  "A": 60,
+  "B": 169,
+  "C": 65,
+  "D": 15
+ },
+ "coverage": {
+  "prices": 0.998,
+  "fundamentals": 1.0,
+  "fundamentals_basis": "sociétés du fichier précédent toujours cotées",
+  "fundamentals_nasdaq": null,
+  "thresholds": {
+   "prices": 0.9,
+   "fundamentals": 0.95
+  }
+ },
+ "prices_stale": 9,
+ "prices_undated": 0,
+ "mcap_sources": {
+  "reprise": 1675,
+  "sec": 2
+ },
+ "sector_sources": {
+  "repris": 1656,
+  "aucun": 18,
+  "criteria.json": 1,
+  "sic": 2
+ },
+ "sector_missing": [
+  "HUBB",
+  "BF-B",
+  "GEF",
+  "AAUC",
+  "ARIS",
+  "BELFA",
+  "MAN",
+  "OUST",
+  "LPG",
+  "BKE",
+  "CALX",
+  "VC",
+  "NWN",
+  "DAN",
+  "FIVN",
+  "BTU",
+  "DRVN",
+  "BLKB"
+ ],
+ "skipped": {
+  "total": 60,
+  "par_motif": {
+   "nouvelle société étrangère / ADR": 35,
+   "nouvelle société à plusieurs titres cotés": 7,
+   "pas de cours de la séance": 1,
+   "nouvelle société sans public float SEC": 1,
+   "nouvelle société : nombre d'actions récent (page de garde SEC) absent": 9,
+   "nouvelle société : capitalisation > 5 × public float": 5,
+   "nouvelle société : nombre d'actions SEC incohérent avec résultat net / BPA": 2
+  },
+  "tickers": {
+   "nouvelle société étrangère / ADR": [
+    "SHEL",
+    "DAO",
+    "RDWR",
+    "RLX",
+    "MESO",
+    "HIMX",
+    "MLCO",
+    "AHG",
+    "NBTX",
+    "TIGR",
+    "PHAR",
+    "FINV",
+    "DQ",
+    "YB",
+    "ELVR",
+    "OTLY",
+    "WDH",
+    "ZKH",
+    "YSG",
+    "UXIN",
+    "IONR",
+    "KZIA",
+    "GLBS",
+    "COE",
+    "CMCM",
+    "NCTY",
+    "CAN",
+    "SOGP",
+    "LXEH",
+    "XCH",
+    "IMMP",
+    "MOGU",
+    "XHG",
+    "QH",
+    "SCNI"
+   ],
+   "nouvelle société à plusieurs titres cotés": [
+    "MOG-A",
+    "WLY",
+    "GRBK",
+    "PBI",
+    "DHC",
+    "LILA",
+    "SKYH"
+   ],
+   "pas de cours de la séance": [
+    "BEPC"
+   ],
+   "nouvelle société sans public float SEC": [
+    "EQPT"
+   ],
+   "nouvelle société : nombre d'actions récent (page de garde SEC) absent": [
+    "NMRK",
+    "LBRT",
+    "SAH",
+    "MQ",
+    "AMRN",
+    "ALIT",
+    "ABTC",
+    "RPAY",
+    "LGVN"
+   ],
+   "nouvelle société : capitalisation > 5 × public float": [
+    "ATEX",
+    "NESR",
+    "NLST",
+    "TRLN",
+    "SLN"
+   ],
+   "nouvelle société : nombre d'actions SEC incohérent avec résultat net / BPA": [
+    "SNDA",
+    "DBVT"
+   ]
+  }
+ },
+ "mcap_check": {
+  "reference": "fichier du 2026-12-24 (capitalisation Nasdaq, arrondie à 0,1 Md$)",
+  "methode": "cours du fichier de référence × actions SEC, comparé à la capitalisation du fichier de référence",
+  "limite": "le fichier de référence ne contient que les sociétés ≥ seuil : seuls les passages SOUS le seuil sont mesurables",
+  "total": {
+   "n": 1632,
+   "ecart_median_pct": 0.4,
+   "plus_de_10pct": 160,
+   "passent_sous_seuil": 19
+  },
+  "groupes": {
+   "standard": {
+    "n": 1299,
+    "ecart_median_pct": 0.3,
+    "plus_de_10pct": 75,
+    "passent_sous_seuil": 9
+   },
+   "plusieurs_classes": {
+    "n": 125,
+    "ecart_median_pct": 0.3,
+    "plus_de_10pct": 11,
+    "passent_sous_seuil": 2
+   },
+   "etranger_adr": {
+    "n": 208,
+    "ecart_median_pct": 4.2,
+    "plus_de_10pct": 74,
+    "passent_sous_seuil": 8
+   }
+  }
+ },
+ "by_exchange": {
+  "Nasdaq": 631,
+  "NYSE": 1046
+ },
+ "new_entries": [
+  "HUBB",
+  "MAN"
+ ],
+ "splits_adjusted": [],
+ "shares_ref_stale": {
+  "limite_jours": 90,
+  "n": 2,
+  "societes": [
+   {
+    "ticker": "NWN",
+    "date": "2026-07-28",
+    "jours": 150
+   },
+   {
+    "ticker": "DRVN",
+    "date": "2026-08-04",
+    "jours": 143
+   }
+  ]
+ },
+ "sources": [
+  "SEC EDGAR companyfacts (10-K / 20-F)",
+  "SEC company_tickers_exchange",
+  "Yahoo Finance (secours)",
+  "github.com/datasets/s-and-p-500-companies",
+  "SEC submissions (code SIC)"
+ ],
+ "criteria_version": 1,
+ "fx": {
+  "usd_per_eur": 1.0695,
+  "date": "2026-12-24",
+  "source": "BCE (taux de référence)"
+ },
+ "errors": [],
+ "log": [
+  "  [cas BRK-B] retenue · capi 1297.0 Md$ (reprise : actions de référence nasdaq du 2026-12-16 × clôture du 2026-12-24) · secteur Finance",
+  "  [cas CWEN] retenue · capi 6.9 Md$ (reprise : actions de référence nasdaq du 2026-12-16 × clôture du 2026-12-24) · secteur Utilities",
+  "  [cas ONC] retenue · capi 51.7 Md$ (reprise : actions de référence nasdaq du 2026-12-16 × clôture du 2026-12-24) · secteur Health Care",
+  "  [cas NBTX] absente · nouvelle société étrangère / ADR",
+  "Secteur : 18 sociétés sans secteur Nasdaq ni historique → code SIC SEC (finance uniquement)",
+  "  - HUBB : secteur non trouvé, laissé vide (SIC 3670, hors finance)",
+  "  - BF-B : secteur non trouvé, laissé vide (SIC 2080, hors finance)",
+  "  - GEF : secteur non trouvé, laissé vide (SIC 3412, hors finance)",
+  "  - AAUC : secteur non trouvé, laissé vide (SIC 1040, hors finance)",
+  "  - ARIS : secteur non trouvé, laissé vide (SIC 1040, hors finance)",
+  "  - BELFA : secteur non trouvé, laissé vide (SIC 3677, hors finance)",
+  "  - MAN : secteur non trouvé, laissé vide (SIC 7363, hors finance)",
+  "  - OUST : secteur non trouvé, laissé vide (SIC 3569, hors finance)",
+  "  - LPG : secteur non trouvé, laissé vide (SIC 4412, hors finance)",
+  "  - BKE : secteur non trouvé, laissé vide (SIC 5651, hors finance)",
+  "  - CALX : secteur non trouvé, laissé vide (SIC 4899, hors finance)",
+  "  - VC : secteur non trouvé, laissé vide (SIC 3714, hors finance)",
+  "  - NWN : secteur non trouvé, laissé vide (SIC 4924, hors finance)",
+  "  - DAN : secteur non trouvé, laissé vide (SIC 3714, hors finance)",
+  "  - FIVN : secteur non trouvé, laissé vide (SIC 7374, hors finance)",
+  "  - BTU : secteur non trouvé, laissé vide (SIC 1221, hors finance)",
+  "  - DRVN : secteur non trouvé, laissé vide (SIC 7500, hors finance)",
+  "  - BLKB : secteur non trouvé, laissé vide (SIC 7372, hors finance)",
+  "CONTRÔLE CAPITALISATION (cours × actions SEC vs fichier du 2026-12-24 (capitalisation Nasdaq, arrondie à 0,1 Md$)) :",
+  "  total              n= 1632  écart médian=0.4 %  >10 %=160  passent sous 2.0 Md$=19",
+  "  standard           n= 1299  écart médian=0.3 %  >10 %=75  passent sous 2.0 Md$=9",
+  "  plusieurs_classes  n=  125  écart médian=0.3 %  >10 %=11  passent sous 2.0 Md$=2",
+  "  etranger_adr       n=  208  écart médian=4.2 %  >10 %=74  passent sous 2.0 Md$=8",
+  "    LTM     etranger_adr       +205554.4 %  Nasdaq 14.7 Md$ / SEC 30231.2 Md$ (actions diluées FY2025 (10-K / 20-F))",
+  "    YMM     etranger_adr       +14305.0 %  Nasdaq 9.4 Md$ / SEC 1354.07 Md$ (actions diluées FY2025 (10-K / 20-F))",
+  "    VEON    etranger_adr        +2473.9 %  Nasdaq 5.3 Md$ / SEC 136.42 Md$ (actions diluées FY2025 (10-K / 20-F))",
+  "    JOYY    etranger_adr        +2078.4 %  Nasdaq 4.2 Md$ / SEC 91.49 Md$ (actions diluées FY2025 (10-K / 20-F))",
+  "    KC      etranger_adr        +1247.5 %  Nasdaq 2.1 Md$ / SEC 28.3 Md$ (actions diluées FY2025 (10-K / 20-F))",
+  "    ONC     standard            +1197.9 %  Nasdaq 51.5 Md$ / SEC 668.43 Md$ (actions en circulation au 2026-10-30 (page de garde SEC))",
+  "    HTHT    etranger_adr         +957.1 %  Nasdaq 16.3 Md$ / SEC 172.31 Md$ (actions diluées FY2025 (10-K / 20-F))",
+  "    EDU     etranger_adr         +920.2 %  Nasdaq 7.1 Md$ / SEC 72.44 Md$ (actions diluées FY2026 (10-K / 20-F))",
+  "    TX      etranger_adr         +895.7 %  Nasdaq 10.5 Md$ / SEC 104.55 Md$ (actions diluées FY2025 (10-K / 20-F))",
+  "    VTMX    etranger_adr         +875.0 %  Nasdaq 3.2 Md$ / SEC 31.2 Md$ (actions diluées FY2025 (10-K / 20-F))",
+  "    ZLAB    standard             +872.0 %  Nasdaq 2.7 Md$ / SEC 26.24 Md$ (actions diluées FY2025 (10-K / 20-F))",
+  "    GDS     etranger_adr         +712.9 %  Nasdaq 2.8 Md$ / SEC 22.76 Md$ (actions diluées FY2025 (10-K / 20-F))",
+  "    FUTU    etranger_adr         +709.5 %  Nasdaq 12.8 Md$ / SEC 103.62 Md$ (actions diluées FY2025 (10-K / 20-F))",
+  "    BABA    etranger_adr         +694.0 %  Nasdaq 206.2 Md$ / SEC 1637.28 Md$ (actions diluées FY2025 (10-K / 20-F))",
+  "    BIPH    etranger_adr         +508.1 %  Nasdaq 6.5 Md$ / SEC 39.53 Md$ (actions diluées FY2025 (10-K / 20-F))",
+  "    NTES    etranger_adr         +404.6 %  Nasdaq 70.6 Md$ / SEC 356.25 Md$ (actions diluées FY2025 (10-K / 20-F))",
+  "    RTO     etranger_adr         +403.7 %  Nasdaq 12.3 Md$ / SEC 61.96 Md$ (actions diluées FY2025 (10-K / 20-F))",
+  "    TIMB    etranger_adr         +402.9 %  Nasdaq 9.3 Md$ / SEC 46.77 Md$ (actions diluées FY2025 (10-K / 20-F))",
+  "    HCM     etranger_adr         +401.2 %  Nasdaq 2.4 Md$ / SEC 12.03 Md$ (actions diluées FY2025 (10-K / 20-F))",
+  "    WPP     etranger_adr         +395.1 %  Nasdaq 5.7 Md$ / SEC 28.22 Md$ (actions diluées FY2025 (10-K / 20-F))",
+  "    BCS     etranger_adr         +334.4 %  Nasdaq 70.5 Md$ / SEC 306.25 Md$ (actions diluées FY2025 (10-K / 20-F))",
+  "    LYG     etranger_adr         +326.1 %  Nasdaq 67.6 Md$ / SEC 288.04 Md$ (actions diluées FY2025 (10-K / 20-F))",
+  "    PDD     etranger_adr         +316.7 %  Nasdaq 127.9 Md$ / SEC 532.95 Md$ (actions diluées FY2025 (10-K / 20-F))",
+  "    ATHM    etranger_adr         +302.9 %  Nasdaq 2.7 Md$ / SEC 10.88 Md$ (actions diluées FY2025 (10-K / 20-F))",
+  "    DEO     etranger_adr         +300.3 %  Nasdaq 59.4 Md$ / SEC 237.79 Md$ (actions en circulation au 2026-06-30 (page de garde SEC))",
+  "Couverture des fondamentaux : 100.0% (sociétés du fichier précédent toujours cotées)",
+  "Métadonnées : 1677 en cache, 0 à rafraîchir (Wikidata / Wikipédia)",
+  "Métadonnées : 0 correspondances par ticker rejetées (nom différent)",
+  "Métadonnées : 0 trouvées par CIK, 0 de plus par ticker",
+  "Métadonnées : 1337/1677 sociétés trouvées sur Wikidata, 0 descriptions Wikipédia récupérées ce passage (0 s)",
+  "Change BCE : 1 EUR = 1.0695 USD (2026-12-24)",
+  "Sociétés sautées : 60 {\"nouvelle société étrangère / ADR\": 35, \"nouvelle société à plusieurs titres cotés\": 7, \"pas de cours de la séance\": 1, \"nouvelle société sans public float SEC\": 1, \"nouvelle société : nombre d'actions récent (page de garde SEC) absent\": 9, \"nouvelle société : capitalisation > 5 × public float\": 5, \"nouvelle société : nombre d'actions SEC incohérent avec résultat net / BPA\": 2}"
+ ]
+}

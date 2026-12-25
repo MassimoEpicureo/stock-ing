@@ -1,0 +1,1518 @@
+{
+ "reference": "fichier du 2026-12-24 (capitalisation Nasdaq, arrondie à 0,1 Md$)",
+ "methode": "cours du fichier de référence × actions SEC, comparé à la capitalisation du fichier de référence",
+ "limite": "le fichier de référence ne contient que les sociétés ≥ seuil : seuls les passages SOUS le seuil sont mesurables",
+ "total": {
+  "n": 1632,
+  "ecart_median_pct": 0.4,
+  "plus_de_10pct": 160,
+  "passent_sous_seuil": 19
+ },
+ "groupes": {
+  "standard": {
+   "n": 1299,
+   "ecart_median_pct": 0.3,
+   "plus_de_10pct": 75,
+   "passent_sous_seuil": 9
+  },
+  "plusieurs_classes": {
+   "n": 125,
+   "ecart_median_pct": 0.3,
+   "plus_de_10pct": 11,
+   "passent_sous_seuil": 2
+  },
+  "etranger_adr": {
+   "n": 208,
+   "ecart_median_pct": 4.2,
+   "plus_de_10pct": 74,
+   "passent_sous_seuil": 8
+  }
+ },
+ "ecarts_sup_10pct": [
+  {
+   "ticker": "LTM",
+   "group": "etranger_adr",
+   "prev_mcap_bn": 14.7,
+   "sec_mcap_bn": 30231.2,
+   "gap_pct": 205554.4,
+   "actions": "actions diluées FY2025 (10-K / 20-F)",
+   "autres_titres": []
+  },
+  {
+   "ticker": "YMM",
+   "group": "etranger_adr",
+   "prev_mcap_bn": 9.4,
+   "sec_mcap_bn": 1354.07,
+   "gap_pct": 14305.0,
+   "actions": "actions diluées FY2025 (10-K / 20-F)",
+   "autres_titres": []
+  },
+  {
+   "ticker": "VEON",
+   "group": "etranger_adr",
+   "prev_mcap_bn": 5.3,
+   "sec_mcap_bn": 136.42,
+   "gap_pct": 2473.9,
+   "actions": "actions diluées FY2025 (10-K / 20-F)",
+   "autres_titres": []
+  },
+  {
+   "ticker": "JOYY",
+   "group": "etranger_adr",
+   "prev_mcap_bn": 4.2,
+   "sec_mcap_bn": 91.49,
+   "gap_pct": 2078.4,
+   "actions": "actions diluées FY2025 (10-K / 20-F)",
+   "autres_titres": []
+  },
+  {
+   "ticker": "KC",
+   "group": "etranger_adr",
+   "prev_mcap_bn": 2.1,
+   "sec_mcap_bn": 28.3,
+   "gap_pct": 1247.5,
+   "actions": "actions diluées FY2025 (10-K / 20-F)",
+   "autres_titres": []
+  },
+  {
+   "ticker": "ONC",
+   "group": "standard",
+   "prev_mcap_bn": 51.5,
+   "sec_mcap_bn": 668.43,
+   "gap_pct": 1197.9,
+   "actions": "actions en circulation au 2026-10-30 (page de garde SEC)",
+   "autres_titres": []
+  },
+  {
+   "ticker": "HTHT",
+   "group": "etranger_adr",
+   "prev_mcap_bn": 16.3,
+   "sec_mcap_bn": 172.31,
+   "gap_pct": 957.1,
+   "actions": "actions diluées FY2025 (10-K / 20-F)",
+   "autres_titres": []
+  },
+  {
+   "ticker": "EDU",
+   "group": "etranger_adr",
+   "prev_mcap_bn": 7.1,
+   "sec_mcap_bn": 72.44,
+   "gap_pct": 920.2,
+   "actions": "actions diluées FY2026 (10-K / 20-F)",
+   "autres_titres": []
+  },
+  {
+   "ticker": "TX",
+   "group": "etranger_adr",
+   "prev_mcap_bn": 10.5,
+   "sec_mcap_bn": 104.55,
+   "gap_pct": 895.7,
+   "actions": "actions diluées FY2025 (10-K / 20-F)",
+   "autres_titres": []
+  },
+  {
+   "ticker": "VTMX",
+   "group": "etranger_adr",
+   "prev_mcap_bn": 3.2,
+   "sec_mcap_bn": 31.2,
+   "gap_pct": 875.0,
+   "actions": "actions diluées FY2025 (10-K / 20-F)",
+   "autres_titres": []
+  },
+  {
+   "ticker": "ZLAB",
+   "group": "standard",
+   "prev_mcap_bn": 2.7,
+   "sec_mcap_bn": 26.24,
+   "gap_pct": 872.0,
+   "actions": "actions diluées FY2025 (10-K / 20-F)",
+   "autres_titres": []
+  },
+  {
+   "ticker": "GDS",
+   "group": "etranger_adr",
+   "prev_mcap_bn": 2.8,
+   "sec_mcap_bn": 22.76,
+   "gap_pct": 712.9,
+   "actions": "actions diluées FY2025 (10-K / 20-F)",
+   "autres_titres": []
+  },
+  {
+   "ticker": "FUTU",
+   "group": "etranger_adr",
+   "prev_mcap_bn": 12.8,
+   "sec_mcap_bn": 103.62,
+   "gap_pct": 709.5,
+   "actions": "actions diluées FY2025 (10-K / 20-F)",
+   "autres_titres": []
+  },
+  {
+   "ticker": "BABA",
+   "group": "etranger_adr",
+   "prev_mcap_bn": 206.2,
+   "sec_mcap_bn": 1637.28,
+   "gap_pct": 694.0,
+   "actions": "actions diluées FY2025 (10-K / 20-F)",
+   "autres_titres": []
+  },
+  {
+   "ticker": "BIPH",
+   "group": "etranger_adr",
+   "prev_mcap_bn": 6.5,
+   "sec_mcap_bn": 39.53,
+   "gap_pct": 508.1,
+   "actions": "actions diluées FY2025 (10-K / 20-F)",
+   "autres_titres": [
+    "BIPF-PA",
+    "BIPF-PB",
+    "BIPI",
+    "BIPJ"
+   ]
+  },
+  {
+   "ticker": "NTES",
+   "group": "etranger_adr",
+   "prev_mcap_bn": 70.6,
+   "sec_mcap_bn": 356.25,
+   "gap_pct": 404.6,
+   "actions": "actions diluées FY2025 (10-K / 20-F)",
+   "autres_titres": []
+  },
+  {
+   "ticker": "RTO",
+   "group": "etranger_adr",
+   "prev_mcap_bn": 12.3,
+   "sec_mcap_bn": 61.96,
+   "gap_pct": 403.7,
+   "actions": "actions diluées FY2025 (10-K / 20-F)",
+   "autres_titres": []
+  },
+  {
+   "ticker": "TIMB",
+   "group": "etranger_adr",
+   "prev_mcap_bn": 9.3,
+   "sec_mcap_bn": 46.77,
+   "gap_pct": 402.9,
+   "actions": "actions diluées FY2025 (10-K / 20-F)",
+   "autres_titres": []
+  },
+  {
+   "ticker": "HCM",
+   "group": "etranger_adr",
+   "prev_mcap_bn": 2.4,
+   "sec_mcap_bn": 12.03,
+   "gap_pct": 401.2,
+   "actions": "actions diluées FY2025 (10-K / 20-F)",
+   "autres_titres": []
+  },
+  {
+   "ticker": "WPP",
+   "group": "etranger_adr",
+   "prev_mcap_bn": 5.7,
+   "sec_mcap_bn": 28.22,
+   "gap_pct": 395.1,
+   "actions": "actions diluées FY2025 (10-K / 20-F)",
+   "autres_titres": []
+  },
+  {
+   "ticker": "BCS",
+   "group": "etranger_adr",
+   "prev_mcap_bn": 70.5,
+   "sec_mcap_bn": 306.25,
+   "gap_pct": 334.4,
+   "actions": "actions diluées FY2025 (10-K / 20-F)",
+   "autres_titres": []
+  },
+  {
+   "ticker": "LYG",
+   "group": "etranger_adr",
+   "prev_mcap_bn": 67.6,
+   "sec_mcap_bn": 288.04,
+   "gap_pct": 326.1,
+   "actions": "actions diluées FY2025 (10-K / 20-F)",
+   "autres_titres": []
+  },
+  {
+   "ticker": "PDD",
+   "group": "etranger_adr",
+   "prev_mcap_bn": 127.9,
+   "sec_mcap_bn": 532.95,
+   "gap_pct": 316.7,
+   "actions": "actions diluées FY2025 (10-K / 20-F)",
+   "autres_titres": []
+  },
+  {
+   "ticker": "ATHM",
+   "group": "etranger_adr",
+   "prev_mcap_bn": 2.7,
+   "sec_mcap_bn": 10.88,
+   "gap_pct": 302.9,
+   "actions": "actions diluées FY2025 (10-K / 20-F)",
+   "autres_titres": []
+  },
+  {
+   "ticker": "DEO",
+   "group": "etranger_adr",
+   "prev_mcap_bn": 59.4,
+   "sec_mcap_bn": 237.79,
+   "gap_pct": 300.3,
+   "actions": "actions en circulation au 2026-06-30 (page de garde SEC)",
+   "autres_titres": []
+  },
+  {
+   "ticker": "SIMO",
+   "group": "etranger_adr",
+   "prev_mcap_bn": 5.3,
+   "sec_mcap_bn": 21.11,
+   "gap_pct": 298.3,
+   "actions": "actions diluées FY2025 (10-K / 20-F)",
+   "autres_titres": []
+  },
+  {
+   "ticker": "ATAT",
+   "group": "etranger_adr",
+   "prev_mcap_bn": 5.1,
+   "sec_mcap_bn": 15.84,
+   "gap_pct": 210.6,
+   "actions": "actions diluées FY2025 (10-K / 20-F)",
+   "autres_titres": []
+  },
+  {
+   "ticker": "BEKE",
+   "group": "etranger_adr",
+   "prev_mcap_bn": 21.3,
+   "sec_mcap_bn": 65.62,
+   "gap_pct": 208.1,
+   "actions": "actions diluées FY2025 (10-K / 20-F)",
+   "autres_titres": []
+  },
+  {
+   "ticker": "JD",
+   "group": "etranger_adr",
+   "prev_mcap_bn": 36.3,
+   "sec_mcap_bn": 80.29,
+   "gap_pct": 121.2,
+   "actions": "actions diluées FY2025 (10-K / 20-F)",
+   "autres_titres": []
+  },
+  {
+   "ticker": "LI",
+   "group": "etranger_adr",
+   "prev_mcap_bn": 11.9,
+   "sec_mcap_bn": 26.16,
+   "gap_pct": 119.9,
+   "actions": "actions diluées FY2025 (10-K / 20-F)",
+   "autres_titres": []
+  },
+  {
+   "ticker": "PUK",
+   "group": "etranger_adr",
+   "prev_mcap_bn": 30.1,
+   "sec_mcap_bn": 63.61,
+   "gap_pct": 111.3,
+   "actions": "actions diluées FY2025 (10-K / 20-F)",
+   "autres_titres": []
+  },
+  {
+   "ticker": "SNN",
+   "group": "etranger_adr",
+   "prev_mcap_bn": 13.5,
+   "sec_mcap_bn": 28.02,
+   "gap_pct": 107.6,
+   "actions": "actions diluées FY2025 (10-K / 20-F)",
+   "autres_titres": []
+  },
+  {
+   "ticker": "NWG",
+   "group": "etranger_adr",
+   "prev_mcap_bn": 60.2,
+   "sec_mcap_bn": 123.92,
+   "gap_pct": 105.8,
+   "actions": "actions diluées FY2025 (10-K / 20-F)",
+   "autres_titres": []
+  },
+  {
+   "ticker": "HLN",
+   "group": "etranger_adr",
+   "prev_mcap_bn": 41.2,
+   "sec_mcap_bn": 84.48,
+   "gap_pct": 105.1,
+   "actions": "actions diluées FY2025 (10-K / 20-F)",
+   "autres_titres": []
+  },
+  {
+   "ticker": "GSK",
+   "group": "etranger_adr",
+   "prev_mcap_bn": 99.0,
+   "sec_mcap_bn": 201.53,
+   "gap_pct": 103.6,
+   "actions": "actions diluées FY2025 (10-K / 20-F)",
+   "autres_titres": []
+  },
+  {
+   "ticker": "BHP",
+   "group": "etranger_adr",
+   "prev_mcap_bn": 194.0,
+   "sec_mcap_bn": 387.88,
+   "gap_pct": 99.9,
+   "actions": "actions diluées FY2025 (10-K / 20-F)",
+   "autres_titres": []
+  },
+  {
+   "ticker": "VALE",
+   "group": "etranger_adr",
+   "prev_mcap_bn": 41.5,
+   "sec_mcap_bn": 0.04,
+   "gap_pct": -99.9,
+   "actions": "actions diluées FY2025 (10-K / 20-F)",
+   "autres_titres": []
+  },
+  {
+   "ticker": "TEM",
+   "group": "standard",
+   "prev_mcap_bn": 13.2,
+   "sec_mcap_bn": 0.01,
+   "gap_pct": -99.9,
+   "actions": "actions diluées FY2025 (10-K / 20-F)",
+   "autres_titres": []
+  },
+  {
+   "ticker": "MEOH",
+   "group": "etranger_adr",
+   "prev_mcap_bn": 4.7,
+   "sec_mcap_bn": 9.4,
+   "gap_pct": 99.9,
+   "actions": "actions diluées FY2025 (10-K / 20-F)",
+   "autres_titres": []
+  },
+  {
+   "ticker": "ATHS",
+   "group": "plusieurs_classes",
+   "prev_mcap_bn": 4.3,
+   "sec_mcap_bn": 0.0,
+   "gap_pct": -99.9,
+   "actions": "actions en circulation au 2026-11-03 (page de garde SEC)",
+   "autres_titres": [
+    "ATH-PA",
+    "ATH-PB",
+    "ATH-PD",
+    "ATH-PE"
+   ]
+  },
+  {
+   "ticker": "TS",
+   "group": "etranger_adr",
+   "prev_mcap_bn": 32.9,
+   "sec_mcap_bn": 65.58,
+   "gap_pct": 99.3,
+   "actions": "actions diluées FY2025 (10-K / 20-F)",
+   "autres_titres": []
+  },
+  {
+   "ticker": "WSE",
+   "group": "etranger_adr",
+   "prev_mcap_bn": 15.3,
+   "sec_mcap_bn": 0.13,
+   "gap_pct": -99.2,
+   "actions": "actions diluées FY2025 (10-K / 20-F)",
+   "autres_titres": []
+  },
+  {
+   "ticker": "ASX",
+   "group": "etranger_adr",
+   "prev_mcap_bn": 70.1,
+   "sec_mcap_bn": 139.31,
+   "gap_pct": 98.7,
+   "actions": "actions diluées FY2025 (10-K / 20-F)",
+   "autres_titres": []
+  },
+  {
+   "ticker": "E",
+   "group": "etranger_adr",
+   "prev_mcap_bn": 82.1,
+   "sec_mcap_bn": 161.04,
+   "gap_pct": 96.2,
+   "actions": "actions diluées FY2025 (10-K / 20-F)",
+   "autres_titres": []
+  },
+  {
+   "ticker": "LEGN",
+   "group": "etranger_adr",
+   "prev_mcap_bn": 3.2,
+   "sec_mcap_bn": 6.23,
+   "gap_pct": 94.7,
+   "actions": "actions diluées FY2025 (10-K / 20-F)",
+   "autres_titres": []
+  },
+  {
+   "ticker": "BZ",
+   "group": "etranger_adr",
+   "prev_mcap_bn": 7.3,
+   "sec_mcap_bn": 14.18,
+   "gap_pct": 94.3,
+   "actions": "actions diluées FY2025 (10-K / 20-F)",
+   "autres_titres": []
+  },
+  {
+   "ticker": "GMAB",
+   "group": "etranger_adr",
+   "prev_mcap_bn": 32.9,
+   "sec_mcap_bn": 3.31,
+   "gap_pct": -89.9,
+   "actions": "actions diluées FY2025 (10-K / 20-F)",
+   "autres_titres": []
+  },
+  {
+   "ticker": "SNDK",
+   "group": "standard",
+   "prev_mcap_bn": 111.9,
+   "sec_mcap_bn": 12.42,
+   "gap_pct": -88.9,
+   "actions": "actions en circulation au 2026-10-26 (page de garde SEC)",
+   "autres_titres": []
+  },
+  {
+   "ticker": "CWEN",
+   "group": "standard",
+   "prev_mcap_bn": 6.6,
+   "sec_mcap_bn": 1.13,
+   "gap_pct": -82.9,
+   "actions": "actions diluées FY2025 (10-K / 20-F)",
+   "autres_titres": []
+  },
+  {
+   "ticker": "SYM",
+   "group": "standard",
+   "prev_mcap_bn": 22.4,
+   "sec_mcap_bn": 4.43,
+   "gap_pct": -80.2,
+   "actions": "actions diluées FY2026 (10-K / 20-F)",
+   "autres_titres": []
+  },
+  {
+   "ticker": "MFG",
+   "group": "etranger_adr",
+   "prev_mcap_bn": 116.3,
+   "sec_mcap_bn": 23.21,
+   "gap_pct": -80.0,
+   "actions": "actions diluées FY2025 (10-K / 20-F)",
+   "autres_titres": []
+  },
+  {
+   "ticker": "CVNA",
+   "group": "standard",
+   "prev_mcap_bn": 89.9,
+   "sec_mcap_bn": 18.28,
+   "gap_pct": -79.7,
+   "actions": "actions diluées FY2025 (10-K / 20-F)",
+   "autres_titres": []
+  },
+  {
+   "ticker": "VIPS",
+   "group": "etranger_adr",
+   "prev_mcap_bn": 5.6,
+   "sec_mcap_bn": 1.21,
+   "gap_pct": -78.5,
+   "actions": "actions diluées FY2025 (10-K / 20-F)",
+   "autres_titres": []
+  },
+  {
+   "ticker": "EE",
+   "group": "standard",
+   "prev_mcap_bn": 4.7,
+   "sec_mcap_bn": 1.28,
+   "gap_pct": -72.8,
+   "actions": "actions diluées FY2025 (10-K / 20-F)",
+   "autres_titres": []
+  },
+  {
+   "ticker": "MBLY",
+   "group": "standard",
+   "prev_mcap_bn": 4.1,
+   "sec_mcap_bn": 1.19,
+   "gap_pct": -70.9,
+   "actions": "actions en circulation au 2026-10-21 (page de garde SEC)",
+   "autres_titres": []
+  },
+  {
+   "ticker": "BETA",
+   "group": "standard",
+   "prev_mcap_bn": 3.7,
+   "sec_mcap_bn": 1.18,
+   "gap_pct": -68.1,
+   "actions": "actions diluées FY2025 (10-K / 20-F)",
+   "autres_titres": []
+  },
+  {
+   "ticker": "SITM",
+   "group": "standard",
+   "prev_mcap_bn": 14.7,
+   "sec_mcap_bn": 4.88,
+   "gap_pct": -66.8,
+   "actions": "actions en circulation au 2026-11-01 (page de garde SEC)",
+   "autres_titres": []
+  },
+  {
+   "ticker": "TAL",
+   "group": "etranger_adr",
+   "prev_mcap_bn": 5.5,
+   "sec_mcap_bn": 1.92,
+   "gap_pct": -65.0,
+   "actions": "actions diluées FY2025 (10-K / 20-F)",
+   "autres_titres": []
+  },
+  {
+   "ticker": "NAVN",
+   "group": "standard",
+   "prev_mcap_bn": 8.5,
+   "sec_mcap_bn": 3.16,
+   "gap_pct": -62.8,
+   "actions": "actions diluées FY2025 (10-K / 20-F)",
+   "autres_titres": []
+  },
+  {
+   "ticker": "KNTK",
+   "group": "standard",
+   "prev_mcap_bn": 9.5,
+   "sec_mcap_bn": 3.68,
+   "gap_pct": -61.3,
+   "actions": "actions diluées FY2025 (10-K / 20-F)",
+   "autres_titres": []
+  },
+  {
+   "ticker": "VNOM",
+   "group": "standard",
+   "prev_mcap_bn": 14.1,
+   "sec_mcap_bn": 5.58,
+   "gap_pct": -60.4,
+   "actions": "actions diluées FY2025 (10-K / 20-F)",
+   "autres_titres": []
+  },
+  {
+   "ticker": "VIA",
+   "group": "standard",
+   "prev_mcap_bn": 3.4,
+   "sec_mcap_bn": 1.38,
+   "gap_pct": -59.4,
+   "actions": "actions diluées FY2025 (10-K / 20-F)",
+   "autres_titres": []
+  },
+  {
+   "ticker": "LB",
+   "group": "standard",
+   "prev_mcap_bn": 6.4,
+   "sec_mcap_bn": 2.63,
+   "gap_pct": -59.0,
+   "actions": "actions diluées FY2025 (10-K / 20-F)",
+   "autres_titres": []
+  },
+  {
+   "ticker": "OWL",
+   "group": "standard",
+   "prev_mcap_bn": 14.8,
+   "sec_mcap_bn": 6.27,
+   "gap_pct": -57.6,
+   "actions": "actions diluées FY2025 (10-K / 20-F)",
+   "autres_titres": []
+  },
+  {
+   "ticker": "BNH",
+   "group": "etranger_adr",
+   "prev_mcap_bn": 20.9,
+   "sec_mcap_bn": 32.89,
+   "gap_pct": 57.4,
+   "actions": "actions diluées FY2025 (10-K / 20-F)",
+   "autres_titres": [
+    "BNJ"
+   ]
+  },
+  {
+   "ticker": "TKO",
+   "group": "standard",
+   "prev_mcap_bn": 42.2,
+   "sec_mcap_bn": 19.36,
+   "gap_pct": -54.1,
+   "actions": "actions diluées FY2025 (10-K / 20-F)",
+   "autres_titres": []
+  },
+  {
+   "ticker": "RSI",
+   "group": "standard",
+   "prev_mcap_bn": 3.0,
+   "sec_mcap_bn": 1.38,
+   "gap_pct": -53.8,
+   "actions": "actions diluées FY2025 (10-K / 20-F)",
+   "autres_titres": []
+  },
+  {
+   "ticker": "RKT",
+   "group": "standard",
+   "prev_mcap_bn": 43.6,
+   "sec_mcap_bn": 20.31,
+   "gap_pct": -53.4,
+   "actions": "actions diluées FY2025 (10-K / 20-F)",
+   "autres_titres": []
+  },
+  {
+   "ticker": "WMB",
+   "group": "standard",
+   "prev_mcap_bn": 187.5,
+   "sec_mcap_bn": 90.31,
+   "gap_pct": -51.8,
+   "actions": "actions en circulation au 2026-07-30 (page de garde SEC)",
+   "autres_titres": []
+  },
+  {
+   "ticker": "BWIN",
+   "group": "standard",
+   "prev_mcap_bn": 4.5,
+   "sec_mcap_bn": 2.2,
+   "gap_pct": -51.2,
+   "actions": "actions diluées FY2025 (10-K / 20-F)",
+   "autres_titres": []
+  },
+  {
+   "ticker": "LUNR",
+   "group": "standard",
+   "prev_mcap_bn": 2.3,
+   "sec_mcap_bn": 1.17,
+   "gap_pct": -49.3,
+   "actions": "actions diluées FY2025 (10-K / 20-F)",
+   "autres_titres": []
+  },
+  {
+   "ticker": "NTSK",
+   "group": "standard",
+   "prev_mcap_bn": 16.3,
+   "sec_mcap_bn": 8.35,
+   "gap_pct": -48.8,
+   "actions": "actions diluées FY2025 (10-K / 20-F)",
+   "autres_titres": []
+  },
+  {
+   "ticker": "RIG",
+   "group": "standard",
+   "prev_mcap_bn": 10.4,
+   "sec_mcap_bn": 5.35,
+   "gap_pct": -48.6,
+   "actions": "actions en circulation au 2026-10-27 (page de garde SEC)",
+   "autres_titres": []
+  },
+  {
+   "ticker": "FMS",
+   "group": "etranger_adr",
+   "prev_mcap_bn": 12.0,
+   "sec_mcap_bn": 6.27,
+   "gap_pct": -47.8,
+   "actions": "actions diluées FY2025 (10-K / 20-F)",
+   "autres_titres": []
+  },
+  {
+   "ticker": "RUM",
+   "group": "plusieurs_classes",
+   "prev_mcap_bn": 2.0,
+   "sec_mcap_bn": 1.04,
+   "gap_pct": -47.8,
+   "actions": "actions diluées FY2025 (10-K / 20-F)",
+   "autres_titres": [
+    "RUMBW"
+   ]
+  },
+  {
+   "ticker": "GCMG",
+   "group": "standard",
+   "prev_mcap_bn": 2.5,
+   "sec_mcap_bn": 1.31,
+   "gap_pct": -47.5,
+   "actions": "actions diluées FY2025 (10-K / 20-F)",
+   "autres_titres": []
+  },
+  {
+   "ticker": "EQX",
+   "group": "etranger_adr",
+   "prev_mcap_bn": 11.1,
+   "sec_mcap_bn": 5.85,
+   "gap_pct": -47.3,
+   "actions": "actions diluées FY2025 (10-K / 20-F)",
+   "autres_titres": []
+  },
+  {
+   "ticker": "KLAR",
+   "group": "etranger_adr",
+   "prev_mcap_bn": 10.7,
+   "sec_mcap_bn": 5.64,
+   "gap_pct": -47.3,
+   "actions": "actions diluées FY2025 (10-K / 20-F)",
+   "autres_titres": []
+  },
+  {
+   "ticker": "RYN",
+   "group": "standard",
+   "prev_mcap_bn": 5.6,
+   "sec_mcap_bn": 3.01,
+   "gap_pct": -46.2,
+   "actions": "actions diluées FY2025 (10-K / 20-F)",
+   "autres_titres": []
+  },
+  {
+   "ticker": "KMB",
+   "group": "standard",
+   "prev_mcap_bn": 62.3,
+   "sec_mcap_bn": 33.77,
+   "gap_pct": -45.8,
+   "actions": "actions en circulation au 2026-10-29 (page de garde SEC)",
+   "autres_titres": []
+  },
+  {
+   "ticker": "VIRT",
+   "group": "standard",
+   "prev_mcap_bn": 8.1,
+   "sec_mcap_bn": 4.42,
+   "gap_pct": -45.4,
+   "actions": "actions diluées FY2025 (10-K / 20-F)",
+   "autres_titres": []
+  },
+  {
+   "ticker": "HZN",
+   "group": "standard",
+   "prev_mcap_bn": 10.5,
+   "sec_mcap_bn": 5.84,
+   "gap_pct": -44.4,
+   "actions": "actions en circulation au 2026-11-02 (page de garde SEC)",
+   "autres_titres": []
+  },
+  {
+   "ticker": "RRR",
+   "group": "standard",
+   "prev_mcap_bn": 5.1,
+   "sec_mcap_bn": 2.87,
+   "gap_pct": -43.8,
+   "actions": "actions diluées FY2025 (10-K / 20-F)",
+   "autres_titres": []
+  },
+  {
+   "ticker": "SUPN",
+   "group": "standard",
+   "prev_mcap_bn": 6.9,
+   "sec_mcap_bn": 3.96,
+   "gap_pct": -42.5,
+   "actions": "actions en circulation au 2026-10-09 (page de garde SEC)",
+   "autres_titres": []
+  },
+  {
+   "ticker": "MDLN",
+   "group": "standard",
+   "prev_mcap_bn": 54.8,
+   "sec_mcap_bn": 33.75,
+   "gap_pct": -38.4,
+   "actions": "actions diluées FY2025 (10-K / 20-F)",
+   "autres_titres": []
+  },
+  {
+   "ticker": "CHYM",
+   "group": "standard",
+   "prev_mcap_bn": 13.0,
+   "sec_mcap_bn": 8.01,
+   "gap_pct": -38.4,
+   "actions": "actions diluées FY2025 (10-K / 20-F)",
+   "autres_titres": []
+  },
+  {
+   "ticker": "CRCL",
+   "group": "standard",
+   "prev_mcap_bn": 12.0,
+   "sec_mcap_bn": 7.43,
+   "gap_pct": -38.1,
+   "actions": "actions diluées FY2025 (10-K / 20-F)",
+   "autres_titres": []
+  },
+  {
+   "ticker": "FIG",
+   "group": "standard",
+   "prev_mcap_bn": 7.6,
+   "sec_mcap_bn": 4.76,
+   "gap_pct": -37.4,
+   "actions": "actions diluées FY2025 (10-K / 20-F)",
+   "autres_titres": []
+  },
+  {
+   "ticker": "PTRN",
+   "group": "standard",
+   "prev_mcap_bn": 3.9,
+   "sec_mcap_bn": 2.48,
+   "gap_pct": -36.5,
+   "actions": "actions diluées FY2025 (10-K / 20-F)",
+   "autres_titres": []
+  },
+  {
+   "ticker": "ASTS",
+   "group": "standard",
+   "prev_mcap_bn": 11.4,
+   "sec_mcap_bn": 7.31,
+   "gap_pct": -35.9,
+   "actions": "actions diluées FY2025 (10-K / 20-F)",
+   "autres_titres": []
+  },
+  {
+   "ticker": "WIX",
+   "group": "etranger_adr",
+   "prev_mcap_bn": 2.4,
+   "sec_mcap_bn": 3.26,
+   "gap_pct": 35.8,
+   "actions": "actions diluées FY2025 (10-K / 20-F)",
+   "autres_titres": []
+  },
+  {
+   "ticker": "EMBJ",
+   "group": "etranger_adr",
+   "prev_mcap_bn": 11.1,
+   "sec_mcap_bn": 15.01,
+   "gap_pct": 35.3,
+   "actions": "actions diluées FY2025 (10-K / 20-F)",
+   "autres_titres": []
+  },
+  {
+   "ticker": "FIGR",
+   "group": "standard",
+   "prev_mcap_bn": 5.9,
+   "sec_mcap_bn": 7.96,
+   "gap_pct": 34.9,
+   "actions": "actions diluées FY2025 (10-K / 20-F)",
+   "autres_titres": []
+  },
+  {
+   "ticker": "STEP",
+   "group": "standard",
+   "prev_mcap_bn": 5.0,
+   "sec_mcap_bn": 3.27,
+   "gap_pct": -34.7,
+   "actions": "actions diluées FY2025 (10-K / 20-F)",
+   "autres_titres": []
+  },
+  {
+   "ticker": "MSTR",
+   "group": "plusieurs_classes",
+   "prev_mcap_bn": 26.0,
+   "sec_mcap_bn": 17.05,
+   "gap_pct": -34.4,
+   "actions": "actions diluées FY2025 (10-K / 20-F)",
+   "autres_titres": [
+    "STRC",
+    "STRD",
+    "STRF",
+    "STRK"
+   ]
+  },
+  {
+   "ticker": "HNGE",
+   "group": "standard",
+   "prev_mcap_bn": 10.7,
+   "sec_mcap_bn": 7.16,
+   "gap_pct": -33.1,
+   "actions": "actions diluées FY2025 (10-K / 20-F)",
+   "autres_titres": []
+  },
+  {
+   "ticker": "RUSHA",
+   "group": "plusieurs_classes",
+   "prev_mcap_bn": 5.1,
+   "sec_mcap_bn": 3.54,
+   "gap_pct": -30.6,
+   "actions": "actions diluées FY2025 (10-K / 20-F)",
+   "autres_titres": [
+    "RUSHB"
+   ]
+  },
+  {
+   "ticker": "RIO",
+   "group": "etranger_adr",
+   "prev_mcap_bn": 98.3,
+   "sec_mcap_bn": 128.21,
+   "gap_pct": 30.4,
+   "actions": "actions diluées FY2025 (10-K / 20-F)",
+   "autres_titres": []
+  },
+  {
+   "ticker": "BROS",
+   "group": "standard",
+   "prev_mcap_bn": 5.7,
+   "sec_mcap_bn": 4.11,
+   "gap_pct": -28.0,
+   "actions": "actions diluées FY2025 (10-K / 20-F)",
+   "autres_titres": []
+  },
+  {
+   "ticker": "SF",
+   "group": "plusieurs_classes",
+   "prev_mcap_bn": 9.7,
+   "sec_mcap_bn": 7.12,
+   "gap_pct": -26.5,
+   "actions": "actions diluées FY2025 (10-K / 20-F)",
+   "autres_titres": [
+    "SF-PB",
+    "SFB",
+    "SF-PC",
+    "SF-PD"
+   ]
+  },
+  {
+   "ticker": "ALM",
+   "group": "etranger_adr",
+   "prev_mcap_bn": 2.6,
+   "sec_mcap_bn": 1.92,
+   "gap_pct": -26.3,
+   "actions": "actions diluées FY2025 (10-K / 20-F)",
+   "autres_titres": []
+  },
+  {
+   "ticker": "IREN",
+   "group": "standard",
+   "prev_mcap_bn": 5.4,
+   "sec_mcap_bn": 4.0,
+   "gap_pct": -25.9,
+   "actions": "actions diluées FY2026 (10-K / 20-F)",
+   "autres_titres": []
+  },
+  {
+   "ticker": "MNDY",
+   "group": "etranger_adr",
+   "prev_mcap_bn": 2.8,
+   "sec_mcap_bn": 3.52,
+   "gap_pct": 25.7,
+   "actions": "actions diluées FY2025 (10-K / 20-F)",
+   "autres_titres": []
+  },
+  {
+   "ticker": "NP",
+   "group": "standard",
+   "prev_mcap_bn": 4.1,
+   "sec_mcap_bn": 3.07,
+   "gap_pct": -25.1,
+   "actions": "actions diluées FY2025 (10-K / 20-F)",
+   "autres_titres": []
+  },
+  {
+   "ticker": "BULL",
+   "group": "etranger_adr",
+   "prev_mcap_bn": 2.1,
+   "sec_mcap_bn": 1.58,
+   "gap_pct": -24.9,
+   "actions": "actions diluées FY2025 (10-K / 20-F)",
+   "autres_titres": [
+    "BULLW"
+   ]
+  },
+  {
+   "ticker": "PLGO",
+   "group": "etranger_adr",
+   "prev_mcap_bn": 2.3,
+   "sec_mcap_bn": 2.87,
+   "gap_pct": 24.8,
+   "actions": "actions diluées FY2025 (10-K / 20-F)",
+   "autres_titres": []
+  },
+  {
+   "ticker": "SPHR",
+   "group": "standard",
+   "prev_mcap_bn": 4.9,
+   "sec_mcap_bn": 6.08,
+   "gap_pct": 24.0,
+   "actions": "actions diluées FY2025 (10-K / 20-F)",
+   "autres_titres": []
+  },
+  {
+   "ticker": "RACE",
+   "group": "etranger_adr",
+   "prev_mcap_bn": 96.7,
+   "sec_mcap_bn": 73.72,
+   "gap_pct": -23.8,
+   "actions": "actions diluées FY2025 (10-K / 20-F)",
+   "autres_titres": []
+  },
+  {
+   "ticker": "MGRT",
+   "group": "etranger_adr",
+   "prev_mcap_bn": 2.4,
+   "sec_mcap_bn": 1.85,
+   "gap_pct": -23.0,
+   "actions": "actions diluées FY2025 (10-K / 20-F)",
+   "autres_titres": []
+  },
+  {
+   "ticker": "CRWV",
+   "group": "standard",
+   "prev_mcap_bn": 31.4,
+   "sec_mcap_bn": 24.3,
+   "gap_pct": -22.6,
+   "actions": "actions diluées FY2025 (10-K / 20-F)",
+   "autres_titres": []
+  },
+  {
+   "ticker": "FOXA",
+   "group": "plusieurs_classes",
+   "prev_mcap_bn": 41.2,
+   "sec_mcap_bn": 31.95,
+   "gap_pct": -22.5,
+   "actions": "actions diluées FY2026 (10-K / 20-F)",
+   "autres_titres": [
+    "FOX"
+   ]
+  },
+  {
+   "ticker": "DBX",
+   "group": "standard",
+   "prev_mcap_bn": 8.0,
+   "sec_mcap_bn": 9.77,
+   "gap_pct": 22.1,
+   "actions": "actions diluées FY2025 (10-K / 20-F)",
+   "autres_titres": []
+  },
+  {
+   "ticker": "EGO",
+   "group": "etranger_adr",
+   "prev_mcap_bn": 7.6,
+   "sec_mcap_bn": 5.93,
+   "gap_pct": -21.9,
+   "actions": "actions diluées FY2025 (10-K / 20-F)",
+   "autres_titres": []
+  },
+  {
+   "ticker": "APAM",
+   "group": "standard",
+   "prev_mcap_bn": 2.6,
+   "sec_mcap_bn": 2.05,
+   "gap_pct": -21.0,
+   "actions": "actions diluées FY2025 (10-K / 20-F)",
+   "autres_titres": []
+  },
+  {
+   "ticker": "CHTR",
+   "group": "plusieurs_classes",
+   "prev_mcap_bn": 20.5,
+   "sec_mcap_bn": 24.68,
+   "gap_pct": 20.4,
+   "actions": "actions diluées FY2025 (10-K / 20-F)",
+   "autres_titres": [
+    "CHTRP"
+   ]
+  },
+  {
+   "ticker": "PINS",
+   "group": "standard",
+   "prev_mcap_bn": 11.7,
+   "sec_mcap_bn": 14.07,
+   "gap_pct": 20.3,
+   "actions": "actions diluées FY2025 (10-K / 20-F)",
+   "autres_titres": []
+  },
+  {
+   "ticker": "RIVN",
+   "group": "standard",
+   "prev_mcap_bn": 19.3,
+   "sec_mcap_bn": 15.51,
+   "gap_pct": -19.6,
+   "actions": "actions diluées FY2025 (10-K / 20-F)",
+   "autres_titres": []
+  },
+  {
+   "ticker": "BLSH",
+   "group": "etranger_adr",
+   "prev_mcap_bn": 4.1,
+   "sec_mcap_bn": 3.3,
+   "gap_pct": -19.6,
+   "actions": "actions diluées FY2025 (10-K / 20-F)",
+   "autres_titres": []
+  },
+  {
+   "ticker": "ACHR",
+   "group": "standard",
+   "prev_mcap_bn": 2.8,
+   "sec_mcap_bn": 2.29,
+   "gap_pct": -18.1,
+   "actions": "actions en circulation au 2026-11-04 (page de garde SEC)",
+   "autres_titres": []
+  },
+  {
+   "ticker": "GIL",
+   "group": "etranger_adr",
+   "prev_mcap_bn": 6.4,
+   "sec_mcap_bn": 5.27,
+   "gap_pct": -17.7,
+   "actions": "actions diluées FY2025 (10-K / 20-F)",
+   "autres_titres": []
+  },
+  {
+   "ticker": "FCNCA",
+   "group": "plusieurs_classes",
+   "prev_mcap_bn": 21.8,
+   "sec_mcap_bn": 25.62,
+   "gap_pct": 17.5,
+   "actions": "actions diluées FY2025 (10-K / 20-F)",
+   "autres_titres": [
+    "FCNCN",
+    "FCNCO",
+    "FCNCP"
+   ]
+  },
+  {
+   "ticker": "AAUC",
+   "group": "etranger_adr",
+   "prev_mcap_bn": 3.0,
+   "sec_mcap_bn": 2.47,
+   "gap_pct": -17.5,
+   "actions": "actions diluées FY2025 (10-K / 20-F)",
+   "autres_titres": []
+  },
+  {
+   "ticker": "ECO",
+   "group": "etranger_adr",
+   "prev_mcap_bn": 3.5,
+   "sec_mcap_bn": 2.9,
+   "gap_pct": -17.3,
+   "actions": "actions diluées FY2025 (10-K / 20-F)",
+   "autres_titres": []
+  },
+  {
+   "ticker": "ZETA",
+   "group": "standard",
+   "prev_mcap_bn": 9.8,
+   "sec_mcap_bn": 8.12,
+   "gap_pct": -17.1,
+   "actions": "actions diluées FY2025 (10-K / 20-F)",
+   "autres_titres": []
+  },
+  {
+   "ticker": "CNK",
+   "group": "standard",
+   "prev_mcap_bn": 4.5,
+   "sec_mcap_bn": 5.27,
+   "gap_pct": 17.1,
+   "actions": "actions diluées FY2025 (10-K / 20-F)",
+   "autres_titres": []
+  },
+  {
+   "ticker": "PL",
+   "group": "standard",
+   "prev_mcap_bn": 4.7,
+   "sec_mcap_bn": 3.95,
+   "gap_pct": -16.0,
+   "actions": "actions diluées FY2025 (10-K / 20-F)",
+   "autres_titres": []
+  },
+  {
+   "ticker": "OSCR",
+   "group": "standard",
+   "prev_mcap_bn": 8.1,
+   "sec_mcap_bn": 6.84,
+   "gap_pct": -15.5,
+   "actions": "actions diluées FY2025 (10-K / 20-F)",
+   "autres_titres": []
+  },
+  {
+   "ticker": "NBIS",
+   "group": "etranger_adr",
+   "prev_mcap_bn": 27.9,
+   "sec_mcap_bn": 23.61,
+   "gap_pct": -15.4,
+   "actions": "actions diluées FY2025 (10-K / 20-F)",
+   "autres_titres": []
+  },
+  {
+   "ticker": "ATRO",
+   "group": "standard",
+   "prev_mcap_bn": 3.2,
+   "sec_mcap_bn": 2.72,
+   "gap_pct": -15.0,
+   "actions": "actions diluées FY2025 (10-K / 20-F)",
+   "autres_titres": []
+  },
+  {
+   "ticker": "NG",
+   "group": "standard",
+   "prev_mcap_bn": 2.6,
+   "sec_mcap_bn": 2.22,
+   "gap_pct": -14.8,
+   "actions": "actions en circulation au 2026-10-02 (page de garde SEC)",
+   "autres_titres": []
+  },
+  {
+   "ticker": "GFL",
+   "group": "etranger_adr",
+   "prev_mcap_bn": 17.2,
+   "sec_mcap_bn": 14.73,
+   "gap_pct": -14.3,
+   "actions": "actions diluées FY2025 (10-K / 20-F)",
+   "autres_titres": []
+  },
+  {
+   "ticker": "AER",
+   "group": "etranger_adr",
+   "prev_mcap_bn": 27.0,
+   "sec_mcap_bn": 30.82,
+   "gap_pct": 14.1,
+   "actions": "actions diluées FY2025 (10-K / 20-F)",
+   "autres_titres": []
+  },
+  {
+   "ticker": "DAVE",
+   "group": "plusieurs_classes",
+   "prev_mcap_bn": 3.0,
+   "sec_mcap_bn": 3.42,
+   "gap_pct": 14.0,
+   "actions": "actions diluées FY2025 (10-K / 20-F)",
+   "autres_titres": [
+    "DAVEW"
+   ]
+  },
+  {
+   "ticker": "CHA",
+   "group": "etranger_adr",
+   "prev_mcap_bn": 2.7,
+   "sec_mcap_bn": 2.32,
+   "gap_pct": -14.0,
+   "actions": "actions diluées FY2025 (10-K / 20-F)",
+   "autres_titres": []
+  },
+  {
+   "ticker": "TGB",
+   "group": "etranger_adr",
+   "prev_mcap_bn": 2.3,
+   "sec_mcap_bn": 1.99,
+   "gap_pct": -13.5,
+   "actions": "actions diluées FY2025 (10-K / 20-F)",
+   "autres_titres": []
+  },
+  {
+   "ticker": "ARX",
+   "group": "standard",
+   "prev_mcap_bn": 4.4,
+   "sec_mcap_bn": 3.81,
+   "gap_pct": -13.3,
+   "actions": "actions diluées FY2025 (10-K / 20-F)",
+   "autres_titres": []
+  },
+  {
+   "ticker": "C",
+   "group": "plusieurs_classes",
+   "prev_mcap_bn": 184.5,
+   "sec_mcap_bn": 208.81,
+   "gap_pct": 13.2,
+   "actions": "actions diluées FY2025 (10-K / 20-F)",
+   "autres_titres": [
+    "C-PN",
+    "C-PR",
+    "DWTS",
+    "UWTU"
+   ]
+  },
+  {
+   "ticker": "KYMR",
+   "group": "standard",
+   "prev_mcap_bn": 15.1,
+   "sec_mcap_bn": 13.11,
+   "gap_pct": -13.2,
+   "actions": "actions en circulation au 2026-10-23 (page de garde SEC)",
+   "autres_titres": []
+  },
+  {
+   "ticker": "WDAY",
+   "group": "standard",
+   "prev_mcap_bn": 38.7,
+   "sec_mcap_bn": 43.64,
+   "gap_pct": 12.8,
+   "actions": "actions diluées FY2025 (10-K / 20-F)",
+   "autres_titres": []
+  },
+  {
+   "ticker": "UHS",
+   "group": "standard",
+   "prev_mcap_bn": 11.2,
+   "sec_mcap_bn": 12.6,
+   "gap_pct": 12.5,
+   "actions": "actions diluées FY2025 (10-K / 20-F)",
+   "autres_titres": []
+  },
+  {
+   "ticker": "CARG",
+   "group": "standard",
+   "prev_mcap_bn": 2.9,
+   "sec_mcap_bn": 3.26,
+   "gap_pct": 12.4,
+   "actions": "actions diluées FY2025 (10-K / 20-F)",
+   "autres_titres": []
+  },
+  {
+   "ticker": "BLLN",
+   "group": "standard",
+   "prev_mcap_bn": 4.4,
+   "sec_mcap_bn": 4.93,
+   "gap_pct": 12.1,
+   "actions": "actions diluées FY2025 (10-K / 20-F)",
+   "autres_titres": []
+  },
+  {
+   "ticker": "DHT",
+   "group": "etranger_adr",
+   "prev_mcap_bn": 4.3,
+   "sec_mcap_bn": 3.79,
+   "gap_pct": -11.8,
+   "actions": "actions diluées FY2025 (10-K / 20-F)",
+   "autres_titres": []
+  },
+  {
+   "ticker": "ZG",
+   "group": "plusieurs_classes",
+   "prev_mcap_bn": 6.2,
+   "sec_mcap_bn": 6.92,
+   "gap_pct": 11.6,
+   "actions": "actions diluées FY2025 (10-K / 20-F)",
+   "autres_titres": [
+    "Z"
+   ]
+  },
+  {
+   "ticker": "FRSH",
+   "group": "standard",
+   "prev_mcap_bn": 2.7,
+   "sec_mcap_bn": 3.01,
+   "gap_pct": 11.6,
+   "actions": "actions diluées FY2025 (10-K / 20-F)",
+   "autres_titres": []
+  },
+  {
+   "ticker": "EXPE",
+   "group": "standard",
+   "prev_mcap_bn": 27.6,
+   "sec_mcap_bn": 30.75,
+   "gap_pct": 11.4,
+   "actions": "actions diluées FY2025 (10-K / 20-F)",
+   "autres_titres": []
+  },
+  {
+   "ticker": "HIMS",
+   "group": "standard",
+   "prev_mcap_bn": 3.1,
+   "sec_mcap_bn": 3.45,
+   "gap_pct": 11.4,
+   "actions": "actions diluées FY2025 (10-K / 20-F)",
+   "autres_titres": []
+  },
+  {
+   "ticker": "EVR",
+   "group": "standard",
+   "prev_mcap_bn": 10.5,
+   "sec_mcap_bn": 11.68,
+   "gap_pct": 11.3,
+   "actions": "actions diluées FY2025 (10-K / 20-F)",
+   "autres_titres": []
+  },
+  {
+   "ticker": "FSM",
+   "group": "etranger_adr",
+   "prev_mcap_bn": 2.5,
+   "sec_mcap_bn": 2.78,
+   "gap_pct": 11.3,
+   "actions": "actions diluées FY2025 (10-K / 20-F)",
+   "autres_titres": []
+  },
+  {
+   "ticker": "CHWY",
+   "group": "standard",
+   "prev_mcap_bn": 10.3,
+   "sec_mcap_bn": 11.45,
+   "gap_pct": 11.2,
+   "actions": "actions diluées FY2025 (10-K / 20-F)",
+   "autres_titres": []
+  },
+  {
+   "ticker": "GCT",
+   "group": "standard",
+   "prev_mcap_bn": 2.3,
+   "sec_mcap_bn": 2.56,
+   "gap_pct": 11.2,
+   "actions": "actions diluées FY2025 (10-K / 20-F)",
+   "autres_titres": []
+  },
+  {
+   "ticker": "TCOM",
+   "group": "etranger_adr",
+   "prev_mcap_bn": 27.0,
+   "sec_mcap_bn": 30.0,
+   "gap_pct": 11.1,
+   "actions": "actions diluées FY2025 (10-K / 20-F)",
+   "autres_titres": []
+  },
+  {
+   "ticker": "CVI",
+   "group": "standard",
+   "prev_mcap_bn": 2.9,
+   "sec_mcap_bn": 2.58,
+   "gap_pct": -11.0,
+   "actions": "actions en circulation au 2026-10-30 (page de garde SEC)",
+   "autres_titres": []
+  },
+  {
+   "ticker": "DOCS",
+   "group": "standard",
+   "prev_mcap_bn": 5.5,
+   "sec_mcap_bn": 6.09,
+   "gap_pct": 10.7,
+   "actions": "actions diluées FY2025 (10-K / 20-F)",
+   "autres_titres": []
+  },
+  {
+   "ticker": "FIGS",
+   "group": "standard",
+   "prev_mcap_bn": 3.7,
+   "sec_mcap_bn": 4.09,
+   "gap_pct": 10.6,
+   "actions": "actions diluées FY2025 (10-K / 20-F)",
+   "autres_titres": []
+  },
+  {
+   "ticker": "LIFE",
+   "group": "standard",
+   "prev_mcap_bn": 3.0,
+   "sec_mcap_bn": 2.68,
+   "gap_pct": -10.6,
+   "actions": "actions diluées FY2025 (10-K / 20-F)",
+   "autres_titres": []
+  },
+  {
+   "ticker": "BSY",
+   "group": "standard",
+   "prev_mcap_bn": 11.1,
+   "sec_mcap_bn": 12.26,
+   "gap_pct": 10.5,
+   "actions": "actions diluées FY2025 (10-K / 20-F)",
+   "autres_titres": []
+  },
+  {
+   "ticker": "VSH",
+   "group": "standard",
+   "prev_mcap_bn": 4.0,
+   "sec_mcap_bn": 3.58,
+   "gap_pct": -10.4,
+   "actions": "actions diluées FY2025 (10-K / 20-F)",
+   "autres_titres": []
+  },
+  {
+   "ticker": "HBM",
+   "group": "etranger_adr",
+   "prev_mcap_bn": 8.3,
+   "sec_mcap_bn": 7.44,
+   "gap_pct": -10.3,
+   "actions": "actions diluées FY2025 (10-K / 20-F)",
+   "autres_titres": []
+  },
+  {
+   "ticker": "BTE",
+   "group": "etranger_adr",
+   "prev_mcap_bn": 2.7,
+   "sec_mcap_bn": 2.98,
+   "gap_pct": 10.2,
+   "actions": "actions diluées FY2025 (10-K / 20-F)",
+   "autres_titres": []
+  }
+ ]
+}
