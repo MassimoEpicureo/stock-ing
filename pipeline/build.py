@@ -495,6 +495,8 @@ FOREIGN_FORMS = {"20-F", "20-F/A", "40-F", "40-F/A"}
 
 # Nombre d'actions repris : au-delà, la société est signalée dans meta.json.
 SHARES_REF_MAX_DAYS = 90
+# Écart maximal toléré entre le nombre d'actions SEC récent et la référence pour la remplacer.
+SEC_REFRESH_RANGE = (0.85, 1.15)
 # Variation de cours d'un fichier à l'autre au-delà de laquelle on soupçonne une division / un regroupement.
 NO_SPLIT_RANGE = (0.55, 1.8)
 SPLIT_FACTORS = [2, 3, 4, 5, 6, 8, 10, 15, 20, 25, 30, 40, 50, 100]
@@ -757,6 +759,7 @@ def main():
     prev_in_uni, prev_ok = 0, 0
     cmp, need_sic = [], []
     splits, stale_refs, new_entries = [], [], []
+    sec_refreshed, sec_rejected = [], []
     def H_end(f): return f["hist"][f["last_fy"]]["end"]
     for k, u in uni.items():
         p = px.get(k) or {}
@@ -818,9 +821,25 @@ def main():
                     splits.append({"ticker": u["ticker"], "facteur": fct})
                     log(f"  {u['ticker']} : division / regroupement de facteur {fct:g} détecté et confirmé par la SEC")
                 ref["n"] = round(ref["n"])
-                mcap, mcap_src = ref["n"] * price, "reprise"
+                # Rafraîchissement SEC : société américaine à un seul titre coté, nombre d'actions de la page de
+                # garde d'un dépôt POSTÉRIEUR à la référence (< 200 jours), cohérent à ±15 % (rachats, émissions).
+                # Au-delà, la référence est gardée et l'écart journalisé (classe d'actions, erreur XBRL…).
+                if grp == "standard" and f.get("dei_shares") and f.get("dei_date"):
+                    dd, rd = pdate(f["dei_date"]), (pdate(ref["date"]) if ref.get("date") else None)
+                    if dd and (TODAY - dd).days <= 200 and (rd is None or dd > rd):
+                        ratio = f["dei_shares"] / ref["n"]
+                        if SEC_REFRESH_RANGE[0] <= ratio <= SEC_REFRESH_RANGE[1]:
+                            ref = {"n": round(f["dei_shares"]), "date": f["dei_date"], "src": "sec",
+                                   "precedent": {"n": ref["n"], "date": ref.get("date"), "src": ref.get("src")}}
+                            sec_refreshed.append(u["ticker"])
+                        else:
+                            sec_rejected.append({"ticker": u["ticker"], "ratio": round(ratio, 3),
+                                                 "sec": round(f["dei_shares"]), "sec_date": f["dei_date"],
+                                                 "reference": ref["n"], "reference_date": ref.get("date")})
+                mcap, mcap_src = ref["n"] * price, ("sec" if ref.get("src") == "sec" else "reprise")
                 age = (TODAY - pdate(ref["date"])).days if ref.get("date") else None
-                mcap_note = f"actions de référence {ref['src']} du {ref.get('date')} × clôture du {session.isoformat()}"
+                mcap_note = (f"actions {'SEC (page de garde)' if ref['src'] == 'sec' else 'de référence ' + ref['src']} "
+                             f"au {ref.get('date')} × clôture du {session.isoformat()}")
                 if age is None or age > SHARES_REF_MAX_DAYS:
                     stale_refs.append({"ticker": u["ticker"], "date": ref.get("date"), "jours": age})
             else:
@@ -916,6 +935,10 @@ def main():
     log("Sociétés retenues par place : " + json.dumps(by_ex, ensure_ascii=False))
     log(f"Nouvelles entrées dans l'univers ({len(new_entries)}) : " + ", ".join(
         f"{x['ticker']} {x['mcap_bn']} Md$" for x in rows if x["ticker"] in set(new_entries)))
+    log(f"Actions rafraîchies par la SEC (page de garde postérieure à la référence) : {len(sec_refreshed)} · "
+        f"écarts > 15 % non appliqués : {len(sec_rejected)}")
+    for r in sorted(sec_rejected, key=lambda r: -abs(r["ratio"] - 1))[:15]:
+        log(f"    {r['ticker']:7s} SEC {r['sec']:,} au {r['sec_date']} / référence {r['reference']:,} au {r['reference_date']} (×{r['ratio']})")
     if splits: log(f"Divisions / regroupements ajustés : {splits}")
     if stale_refs: log(f"Actions de référence de plus de {SHARES_REF_MAX_DAYS} jours : {len(stale_refs)}")
     for t in (os.environ.get("CASE_TICKERS") or "BABA,VALE,BRK-B,CWEN,ONC,NBTX").split(","):
@@ -1018,6 +1041,8 @@ def main():
             "skipped": {"total": n_skipped, "par_motif": {kk: len(v) for kk, v in skipped.items()},
                         "tickers": {kk: v[:100] for kk, v in skipped.items()}},
             "mcap_check": {kk: vv for kk, vv in mc.items() if kk != "ecarts_sup_10pct"} if mc else None,
+            "shares_sec_refresh": {"ecart_max": SEC_REFRESH_RANGE, "n_rafraichies": len(sec_refreshed),
+                                   "n_ecarts_non_appliques": len(sec_rejected), "ecarts": sec_rejected[:200]},
             "by_exchange": by_ex, "new_entries": new_entries, "splits_adjusted": splits,
             "shares_ref_stale": {"limite_jours": SHARES_REF_MAX_DAYS, "n": len(stale_refs), "societes": stale_refs[:200]},
             "sources": sources, "criteria_version": CRIT["version"], "fx": fx, "errors": errors, "log": LOG[-60:]}
