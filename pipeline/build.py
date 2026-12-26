@@ -485,7 +485,7 @@ def sec_shares(f, sh_diluted):
     s'il a moins de 200 jours ; sinon actions diluées moyennes du dernier 10-K / 20-F."""
     if f.get("dei_shares") and f.get("dei_date"):
         d = pdate(f["dei_date"])
-        if d and (TODAY - d).days <= 200:
+        if d and 0 <= (TODAY - d).days <= 200:
             return f["dei_shares"], f"actions en circulation au {f['dei_date']} (page de garde SEC)"
     if sh_diluted:
         return sh_diluted, f"actions diluées FY{f['last_fy']} (10-K / 20-F)"
@@ -826,7 +826,7 @@ def main():
                 # Au-delà, la référence est gardée et l'écart journalisé (classe d'actions, erreur XBRL…).
                 if grp == "standard" and f.get("dei_shares") and f.get("dei_date"):
                     dd, rd = pdate(f["dei_date"]), (pdate(ref["date"]) if ref.get("date") else None)
-                    if dd and (TODAY - dd).days <= 200 and (rd is None or dd > rd):
+                    if dd and 0 <= (TODAY - dd).days <= 200 and (rd is None or dd > rd):
                         ratio = f["dei_shares"] / ref["n"]
                         if SEC_REFRESH_RANGE[0] <= ratio <= SEC_REFRESH_RANGE[1]:
                             ref = {"n": round(f["dei_shares"]), "date": f["dei_date"], "src": "sec",
@@ -854,7 +854,7 @@ def main():
                     skip("nouvelle société sans public float SEC", u["ticker"], f"cours × actions SEC = {mcap_sec/1e9:.1f} Md$"); continue
                 # Nombre d'actions RÉCENT obligatoire (page de garde du dernier dépôt, < 200 jours) : un nombre
                 # tiré du dernier rapport annuel ignore une division / un regroupement postérieur (cas ALIT 1:20).
-                if not (f.get("dei_shares") and f.get("dei_date") and (TODAY - pdate(f["dei_date"])).days <= 200):
+                if not (f.get("dei_shares") and f.get("dei_date") and 0 <= (TODAY - pdate(f["dei_date"])).days <= 200):
                     skip("nouvelle société : nombre d'actions récent (page de garde SEC) absent", u["ticker"],
                          f"dernier nombre publié au {f.get('dei_date') or '—'}"); continue
                 sh_sec, sh_src = f["dei_shares"], f"actions en circulation au {f['dei_date']} (page de garde SEC)"
