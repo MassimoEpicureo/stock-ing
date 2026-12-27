@@ -7,6 +7,9 @@ Sources :
   1. filings.xbrl.org — rapports annuels officiels au format européen ESEF (l'équivalent des 10-K
      de la SEC), convertis au format lu par build.py : MÊMES formules et MÊMES seuils que les États-Unis.
   2. Yahoo Finance — cours de clôture, nombre d'actions, et champs absents de l'ESEF.
+  2 bis. Google Finance (feuille Google « Stock-Ing - secours », lisible par lien) — secours des cours et du
+     nombre d'actions si Yahoo ne répond pas, et contrôle croisé des cours le reste du temps.
+  Comptes : rapport officiel > Yahoo > dernière version mémorisée (comptes.json).
   3. GLEIF — identifiant LEI à partir du code ISIN. BCE — change EUR/USD.
 Composition de l'indice : cac40.json (à la racine). Seuils : criteria.json.
 
@@ -16,7 +19,7 @@ Trop de données manquantes -> code 1 : la version en ligne n'est pas remplacée
   python pipeline/cac40.py            construit les données
   python pipeline/cac40.py expected   dernière séance de Paris close (AAAA-MM-JJ)
 """
-import json, os, re, sys, time
+import csv, io, json, os, re, sys, time
 from datetime import date, datetime, time as dtime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
@@ -143,7 +146,7 @@ def yahoo_close(sym, session):
              for t, c in zip(res.get("timestamp") or [], res["indicators"]["quote"][0].get("close") or []) if c]
     pairs = [p for p in pairs if p[0] <= session]
     if not pairs: return None
-    return {"date": pairs[-1][0].isoformat(), "price": float(pairs[-1][1]), "currency": res["meta"].get("currency")}
+    return {"date": pairs[-1][0].isoformat(), "price": float(pairs[-1][1]), "currency": res["meta"].get("currency"), "source": "Yahoo Finance"}
 
 def yahoo_accounts(sym):
     """{'years': {exercice: {champ: valeur}}, 'shares': [date, n]} ; les comptes gardent leur devise."""
@@ -166,6 +169,29 @@ def yahoo_accounts(sym):
         if y.get("debt") is not None: y["debt"] -= y.get("_lease") or 0
         if y.get("dividends") is not None: y["dividends"] = abs(y["dividends"])
     return {"years": years, "shares": shares}
+
+# ------------------------------------------------------------------ 2 bis. Google Finance (secours)
+def google_quotes(sheet_id, session):
+    """{ticker: {price, date, currency, shares}} pour la séance demandée ; un cours d'une autre séance est ignoré."""
+    txt = B.get(f"https://docs.google.com/spreadsheets/d/{sheet_id}/gviz/tq?tqx=out:csv&headers=1", ua=B.BROWSER_UA, timeout=(10, 30)).text
+    if not txt.lstrip().startswith('"ticker"'): raise RuntimeError("feuille Google illisible (partage par lien désactivé ?)")
+    def num(s):
+        s = re.sub(r"[\s\u00a0\u202f]", "", s or "")
+        if "," in s: s = s.replace(".", "").replace(",", ".")      # feuille en format français
+        try: return float(s)
+        except ValueError: return None
+    nxt = session + timedelta(days=1)
+    while not is_trading_day(nxt): nxt += timedelta(days=1)
+    out = {}
+    for x in csv.DictReader(io.StringIO(txt)):
+        day = (x.get("date") or "")[:10]
+        # Séance suivante déjà commencée : la clôture voulue est celle « de la veille ».
+        p = num(x.get("cours")) if day == session.isoformat() else num(x.get("cloture_veille")) if day == nxt.isoformat() else None
+        if not p or p <= 0: continue
+        sh, cap, last = num(x.get("actions")), num(x.get("capitalisation")), num(x.get("cours"))
+        out[x["ticker"]] = {"price": p, "date": session.isoformat(), "currency": x.get("devise"), "source": "Google Finance",
+                            "shares": sh or (cap / last if cap and last else None)}
+    return out
 
 # ------------------------------------------------------------------ 3. Fusion ESEF + Yahoo
 FIELDS = ["revenue", "net_income", "op_income", "cfo", "capex", "dividends", "eps", "shares",
@@ -271,11 +297,21 @@ def main():
     except Exception as e:
         fx = store.get("fx"); log(f"  ! Taux BCE indisponible ({str(e)[:100]}) : dernier taux connu {fx}")
 
-    rows, n_px, n_fund, yahoo_mem = [], 0, 0, store.setdefault("yahoo", {})
+    goo = {}
+    try: goo = google_quotes(cfg["secours_google"], session); log(f"Google Finance (secours et contrôle) : {len(goo)} cours")
+    except Exception as e: log(f"  ! Google Finance indisponible : {str(e)[:150]}")
+
+    rows, n_px, n_fund, n_secours, yahoo_mem = [], 0, 0, 0, store.setdefault("yahoo", {})
     for c in comp:
         t = c["ticker"]
         try: px = yahoo_close(t, session)
         except Exception as e: px = None; log(f"  ! cours {t} : {str(e)[:150]}")
+        g = goo.get(t)
+        px_gap = None
+        if not px or px["date"] != session.isoformat() or px["currency"] != "EUR":
+            if g: px = g; n_secours += 1
+        elif g and abs(g["price"] / px["price"] - 1) > 0.03:
+            px_gap = f"cours contradictoires : Yahoo {px['price']:.2f} €, Google {g['price']:.2f} € (Yahoo retenu)"
         try:
             ya = yahoo_accounts(t)
             if ya["years"]: yahoo_mem[t] = {**ya, "lu_le": date.today().isoformat()}
@@ -293,12 +329,13 @@ def main():
         rate = 1.0 if f["currency"] == "EUR" else fx["usd_per_eur"] if (f["currency"] == "USD" and fx) else None
         sh, h = (ya or {}).get("shares"), f["hist"][f["last_fy"]]
         if sh: n, note = sh[1], f"{sh[1]/1e6:,.1f} M d'actions au {sh[0]} (Yahoo)".replace(",", " ")
+        elif g and g["shares"]: n, note = g["shares"], f"{g['shares']/1e6:.1f} M d'actions (Google Finance)"
         elif h["shares"]: n, note = h["shares"], f"actions diluées moyennes FY{f['last_fy']}"
         else: missing[t] = "nombre d'actions introuvable"; log(f"  - {t} : {missing[t]}"); continue
         mcap = px["price"] * n
         r = metrics(f, px["price"] * rate if rate else None, mcap * rate if rate else None)
         ev = B.evaluate(r)
-        flags = []
+        flags = [px_gap] if px_gap else []
         if ecarts: flags.append("sources contradictoires — " + " ; ".join(ecarts))
         if r.get("split_factor"): flags.append(f"nombre d'actions très différent du dernier rapport (facteur {r['split_factor']}) : vérifier PER et P/FCF")
         if str(r.get("valuation_note", "")).startswith("valorisation incohérente"): flags.append(r["valuation_note"])
@@ -308,8 +345,8 @@ def main():
         rows.append({
             "ticker": t, "isin": c["isin"], "lei": lei, "cik": None, "name": c["name"], "exchange": "Euronext Paris" if t.endswith(".PA") else "Euronext Amsterdam (aussi cotée à Paris)",
             "sp500": False, "sector": c["sector"], "industry": c["industry"], "country": "", "sector_src": None, "fin_sic": c["fin"] or None,
-            "price": B.r2(px["price"]), "price_currency": "EUR", "price_date": px["date"],
-            "mcap_bn": B.r2(mcap / 1e9, 1), "mcap_source": "yahoo" if sh else "esef", "mcap_note": note,
+            "price": B.r2(px["price"]), "price_currency": "EUR", "price_date": px["date"], "price_source": px["source"],
+            "mcap_bn": B.r2(mcap / 1e9, 1), "mcap_source": "yahoo" if sh else "google" if g and g["shares"] else "esef", "mcap_note": note,
             "currency": f["currency"], "last_fy": f["last_fy"], "last_fy_end": h["end"],
             "metrics": {k: (B.r2(v) if isinstance(v, float) else v) for k, v in r.items() if k != "mcap_calc" and not k.startswith("_")},
             "quality_fails": ev["quality"]["fails"], "quality_missing": ev["quality"]["missing"], "price_fails": ev["price"]["fails"],
@@ -331,9 +368,9 @@ def main():
     rows.sort(key=lambda x: (x["quality_fails"] + x["price_fails"], -(x["mcap_bn"] or 0)))
     meta = {"generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "session_date": session.isoformat(),
             "n": len(rows), "lists": {L: sum(L in x["lists"] for x in rows) for L in "ABCD"},
-            "coverage": {"prices": round(cov_p, 3), "fundamentals": round(cov_f, 3)}, "official_last_fy": n_off,
+            "coverage": {"prices": round(cov_p, 3), "fundamentals": round(cov_f, 3)}, "official_last_fy": n_off, "secours": {"source": "Google Finance", "n": n_secours},
             "skipped": {"total": len(missing), "motifs": missing}, "composition": {k: v for k, v in cfg.items() if k not in ("societes", "_doc")},
-            "sources": ["filings.xbrl.org (rapports ESEF)", "Yahoo Finance", "GLEIF", "BCE", "Wikidata / Wikipédia"],
+            "sources": ["filings.xbrl.org (rapports ESEF)", "Yahoo Finance", "Google Finance (secours)", "GLEIF", "BCE", "Wikidata / Wikipédia"],
             "criteria_version": B.CRIT["version"], "fx": fx, "errors": errors, "log": B.LOG[-80:]}
     for name, obj in (("screen", {"meta": meta, "rows": rows}), ("meta", meta), ("comptes", store)):
         json.dump(obj, open(os.path.join(B.OUT, name + ".json"), "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))

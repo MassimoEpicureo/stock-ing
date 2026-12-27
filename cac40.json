@@ -3,6 +3,7 @@
   "composition_verifiee_le": "2026-12-27",
   "source": "Euronext, révision trimestrielle de décembre 2026 : aucun changement",
   "prochaine_revision": "2027-03",
+  "secours_google": "1m8xFjwLCHyuxQOT6fmWVSU5p8h8Zh1kwrGVJqyNY1gk",
   "societes": [
     {"ticker": "SU.PA", "name": "Schneider Electric", "isin": "FR0000121972", "sector": "Industrials", "industry": "Équipements électriques", "fin": false},
     {"ticker": "TTE.PA", "name": "TotalEnergies", "isin": "FR0000120271", "sector": "Energy", "industry": "Pétrole et gaz", "fin": false},

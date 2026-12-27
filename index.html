@@ -59,6 +59,7 @@ main{flex:1;min-width:0;padding:22px 26px 60px}
 h1{font-size:30px;font-weight:400;letter-spacing:-.01em}
 .sub{color:var(--ink-2);font-size:15px;margin:2px 0 16px;max-width:90ch}
 .alert{border:1px solid var(--neg);border-left-width:3px;background:var(--neg-bg);padding:10px 14px;margin-bottom:14px;font-size:14px}
+.info{border:1px solid var(--rule);border-left:3px solid var(--warn);background:var(--card);padding:10px 14px;margin-bottom:14px;font-size:14px}
 .tw{overflow-x:auto;background:var(--card);border:1px solid var(--rule)}
 table{border-collapse:collapse;width:100%;font-size:13.5px}
 th{position:sticky;top:0;background:var(--sunk);text-align:right;font-family:var(--mono);font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-3);font-weight:500;padding:8px 8px;border-bottom:1px solid var(--rule);cursor:pointer;white-space:nowrap}
@@ -112,22 +113,31 @@ td.sec{font-family:var(--serif);font-size:13.5px;color:var(--ink-2);text-align:l
 #tip{position:fixed;pointer-events:none;z-index:60;background:var(--ink);color:var(--paper);font-family:var(--mono);font-size:12px;padding:5px 8px;border-radius:3px;display:none;white-space:nowrap}
 .hist td small{display:block;font-size:10px;line-height:1.1}
 .hist td small.up{color:var(--pass)} .hist td small.dn{color:var(--neg)}
-.mk{display:inline-flex;margin-bottom:14px;border:1px solid var(--rule);border-radius:3px;overflow:hidden;flex:none}
-.mk button{height:28px;padding:0 11px;background:none;border:0;font-size:14px;color:var(--ink-2);cursor:pointer;white-space:nowrap}
-.mk button.on{background:var(--accent);color:var(--card)}
 .pfl{height:30px;line-height:28px;padding:0 12px;border:1px solid var(--rule);border-radius:3px;font-size:14px;white-space:nowrap}
+/* Une couleur par marché : vert = États-Unis, bleu = Europe */
+:root[data-market="FR"]{--paper:oklch(0.972 0.008 255);--sunk:oklch(0.952 0.010 255);--rule:oklch(0.885 0.014 255);--rule-2:oklch(0.930 0.010 255);
+  --accent:oklch(0.42 0.125 262);--accent-2:oklch(0.57 0.120 262);--accent-soft:oklch(0.945 0.026 262)}
+:root[data-theme="dark"][data-market="FR"]{--paper:oklch(0.180 0.018 262);--card:oklch(0.222 0.022 262);--sunk:oklch(0.202 0.020 262);--rule:oklch(0.330 0.028 262);--rule-2:oklch(0.275 0.024 262);
+  --accent:oklch(0.75 0.110 262);--accent-2:oklch(0.65 0.115 262);--accent-soft:oklch(0.290 0.055 262)}
+.hd{border-top:4px solid var(--accent)} .brand span{white-space:nowrap}
+.mk{display:inline-flex;margin-bottom:14px;border:1px solid var(--rule);border-radius:3px;overflow:hidden}
+.mkbar{background:var(--accent-soft);border-bottom:1px solid var(--rule);padding:8px 20px} .mkbar .mk{margin:0;display:flex;width:fit-content}
+.hd input[type=search]{min-width:90px}
+.mk button{height:34px;padding:0 16px;background:var(--card);border:0;font-size:15px;color:var(--ink-2);cursor:pointer;white-space:nowrap}
+.mk button.on{background:var(--accent);color:var(--card)}
 </style>
 </head>
 <body>
 <header class="hd">
   <div class="brand"><i></i><span>Stock-Ing</span></div>
   <nav class="tabs" id="tabs"></nav>
-  <a href="portefeuille.html" class="pfl">Mon portefeuille →</a>
+  <a href="portefeuille.html" class="pfl" id="pfl">Mon portefeuille →</a>
   <input type="search" id="q" placeholder="Nom ou ticker" oninput="render()">
   <span class="hstat" id="stat">chargement…</span>
   <button class="tbtn" onclick="toggleTheme()" title="Thème">☾</button>
 </header>
 
+<div class="mkbar"><div class="mk" role="group" aria-label="Marché"><button id="mkUS" class="on" aria-pressed="true" onclick="setMarket('US')">États-Unis</button><button id="mkFR" aria-pressed="false" onclick="setMarket('FR')">CAC 40</button></div></div>
 <div class="shell">
 <aside class="side">
   <h3>Univers</h3>
@@ -145,7 +155,6 @@ td.sec{font-family:var(--serif);font-size:13.5px;color:var(--ink-2);text-align:l
 </aside>
 
 <main>
-  <div class="mk" role="group" aria-label="Marché"><button id="mkUS" class="on" aria-pressed="true" onclick="setMarket('US')">États-Unis</button><button id="mkFR" aria-pressed="false" onclick="setMarket('FR')">CAC 40</button></div>
   <h1 id="title">Compounders à prix raisonnable</h1>
   <p class="sub" id="subtitle"></p>
   <div id="alert"></div>
@@ -229,6 +238,8 @@ async function setMarket(k){
 /* Met l'écran au marché choisi : libellés, devise, secteurs, date des données */
 function showMarket(){
   const fr=market==='FR';
+  document.documentElement.dataset.market=market;
+  document.getElementById('pfl').href=fr?'portefeuille.html?marche=cac40':'portefeuille.html';
   [['mkUS',!fr],['mkFR',fr]].forEach(([id,on])=>{ const b=document.getElementById(id); b.classList.toggle('on',on); b.setAttribute('aria-pressed',on); });
   document.getElementById('spRow').style.display=fr?'none':''; if(fr) document.getElementById('spOnly').checked=false;
   document.getElementById('capU').textContent=MK[market].cap;
@@ -245,6 +256,7 @@ function showMarket(){
   st.title=`Cours de clôture de la séance du ${sesTxt} · calcul du ${new Date(META.generated_at).toLocaleString('fr-FR')}`
     +(META.coverage?` · couverture : cours ${Math.round(META.coverage.prices*100)} %, fondamentaux ${META.coverage.fundamentals!=null?Math.round(META.coverage.fundamentals*100)+' %':'—'}`:'')
     +(META.skipped?` · ${META.skipped.total} sociétés sautées`:'');
+  if(fr&&META.secours&&META.secours.n) document.getElementById('alert').innerHTML=`<div class="info">Yahoo Finance n'a pas répondu : les cours de ${META.secours.n} société${META.secours.n>1?'s viennent':' vient'} de la source de secours, ${esc(META.secours.source)}. Rien à faire de ton côté.</div>`;
   if(META.errors&&META.errors.length) document.getElementById('alert').innerHTML=`<div class="alert">${META.errors.map(esc).join('<br>')}</div>`;
   render();
   openFromHash();
@@ -384,7 +396,7 @@ function openMd(t){
       <button class="linkbtn" onclick="closeMd()">fermer ✕</button></div>
     <div class="facts">${facts}</div>
     ${desc}
-    <p class="sub">Cours ${fmt(r.price,'price')} ${cu}${r.price_date?' (clôture du '+frDate(r.price_date)+')':''} · capi ${fmt(r.mcap_bn)} Md${cu}${(r.mcap_source&&r.mcap_source!=='nasdaq'&&r.mcap_note)?' <span class="lbl">('+esc(r.mcap_note)+')</span>':''} · dernier exercice FY${r.last_fy} (clos le ${r.last_fy_end}) · listes : ${e.lists.join(', ')||'aucune'}</p>
+    <p class="sub">Cours ${fmt(r.price,'price')} ${cu}${r.price_date?' (clôture du '+frDate(r.price_date)+(fr&&r.price_source?', '+esc(r.price_source):'')+')':''} · capi ${fmt(r.mcap_bn)} Md${cu}${(r.mcap_source&&r.mcap_source!=='nasdaq'&&r.mcap_note)?' <span class="lbl">('+esc(r.mcap_note)+')</span>':''} · dernier exercice FY${r.last_fy} (clos le ${r.last_fy_end}) · listes : ${e.lists.join(', ')||'aucune'}</p>
     ${r.flag?`<p class="flag">⚠ ${esc(r.flag)}</p>`:''}
     <div class="chk">${chk}</div>
     <p class="lbl" style="margin-bottom:6px">Évolution sur ${ys.length} exercices</p>
