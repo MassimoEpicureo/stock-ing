@@ -125,7 +125,7 @@ def dila_filings(c):
         res = B.get(DILA + "?" + q, timeout=(10, 60)).json().get("results") or []
         for x in res:
             u = x.get("url_de_recuperation") or ""
-            if u.startswith(DILA_FILES) and re.search(r"\.(zip|xbri|xbr)$", u, re.I):
+            if u.startswith(DILA_FILES) and re.search(r"\.(zip|xbri|xbr|xhtml|html?)$", u, re.I):
                 lib = f"{x.get('informationdeposee_inf_tit_inf')} {x.get('sous_type_d_information')}".lower()
                 if "semestriel" in lib and "annuel" not in lib and "universel" not in lib: continue
                 out[u] = {"url": u, "filed": str(x.get("uin_dat_amf") or "")[:10]}
@@ -136,10 +136,15 @@ def dila_filings(c):
 def ixbrl_facts(data):
     """Chiffres balisés d'un rapport ESEF (archive contenant le document xHTML) : [balise, unité, début, fin, valeur]."""
     out, seen = [], set()
-    z = zipfile.ZipFile(io.BytesIO(data))
-    for name in z.namelist():
-        if not re.search(r"\.x?html?$", name, re.I): continue
-        t = z.read(name).decode("utf-8", "replace")
+    docs = []
+    def walk(raw, depth=0):                                       # archive, archive dans l'archive, ou document seul
+        if raw[:2] != b"PK": docs.append(raw); return
+        z = zipfile.ZipFile(io.BytesIO(raw))
+        for name in z.namelist():
+            if re.search(r"\.x?html?$", name, re.I) or (depth < 2 and re.search(r"\.(zip|xbri|xbr)$", name, re.I)): walk(z.read(name), depth + 1)
+    walk(data)
+    for raw in docs:
+        t = raw.decode("utf-8", "replace")
         ctx, unit = {}, {}
         for m in re.finditer(r"<(?:[\w-]+:)?context\b[^>]*?\bid=[\"']([^\"']+)[\"'][^>]*>(.*?)</(?:[\w-]+:)?context>", t, re.S):
             if re.search(r"(explicit|typed)Member", m[2]): continue                  # ventilation : ignorée
@@ -188,6 +193,8 @@ def official_facts(store, c):
             except Exception as e: log(f"  ! SEC {c['name']} : {str(e)[:150]}")
         if mem.get("facts"): return mem["facts"], "SEC"
     mem = store.setdefault("dila", {}).setdefault(c["isin"], {})
+    if mem.get("v") != 2:                    # règles de lecture élargies : liste et rapports vides à relire
+        mem.pop("lu_le", None); mem["v"] = 2; mem["rapports"] = {k: v for k, v in mem.get("rapports", {}).items() if v}
     if (mem.get("lu_le") or "") < (date.today() - timedelta(days=YAHOO_DAYS)).isoformat() and time_left():
         try: mem.update(depots=dila_filings(c), lu_le=date.today().isoformat()); time.sleep(0.1)
         except Exception as e: log(f"  ! dépôts AMF de {c['name']} : {str(e)[:150]}")
@@ -202,7 +209,9 @@ def official_facts(store, c):
         used.add(x["url"])
         for con, u, a, b, v in rep.get(x["url"]) or []:
             facts.setdefault(con, {"units": {}})["units"].setdefault(u, []).append({"start": a, "end": b, "val": v, "form": "20-F", "filed": x["filed"]})
-            if con.startswith("ProfitLoss") and a and 340 <= (B.pdate(b) - B.pdate(a)).days <= 380: seen.add(B.fy_of(B.pdate(b)))
+            if con[0] != "?" and a and 340 <= (B.pdate(b) - B.pdate(a)).days <= 380: n_fy.setdefault(B.fy_of(B.pdate(b)), set()).add(con)
+        seen.update(y for y, cs in n_fy.items() if len(cs) >= 6)      # un chiffre isolé (note, capitaux propres) ne suffit pas
+    n_fy = {}
     used, depots = set(), [{**x, "y": int(x["filed"][:4] or 0)} for x in mem.get("depots") or []]
     for x in depots:
         if x["y"] - 1 not in seen: read(x)
