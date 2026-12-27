@@ -112,6 +112,9 @@ td.sec{font-family:var(--serif);font-size:13.5px;color:var(--ink-2);text-align:l
 #tip{position:fixed;pointer-events:none;z-index:60;background:var(--ink);color:var(--paper);font-family:var(--mono);font-size:12px;padding:5px 8px;border-radius:3px;display:none;white-space:nowrap}
 .hist td small{display:block;font-size:10px;line-height:1.1}
 .hist td small.up{color:var(--pass)} .hist td small.dn{color:var(--neg)}
+.mk{display:inline-flex;margin-bottom:14px;border:1px solid var(--rule);border-radius:3px;overflow:hidden;flex:none}
+.mk button{height:28px;padding:0 11px;background:none;border:0;font-size:14px;color:var(--ink-2);cursor:pointer;white-space:nowrap}
+.mk button.on{background:var(--accent);color:var(--card)}
 .pfl{height:30px;line-height:28px;padding:0 12px;border:1px solid var(--rule);border-radius:3px;font-size:14px;white-space:nowrap}
 </style>
 </head>
@@ -128,8 +131,8 @@ td.sec{font-family:var(--serif);font-size:13.5px;color:var(--ink-2);text-align:l
 <div class="shell">
 <aside class="side">
   <h3>Univers</h3>
-  <div class="row2"><label><input type="checkbox" id="spOnly" onchange="render()"> S&amp;P 500 uniquement</label></div>
-  <div class="row2">Capi. min. <input type="number" id="minCap" value="2" step="1" min="0" style="width:64px" oninput="render()"> Md$</div>
+  <div class="row2" id="spRow"><label><input type="checkbox" id="spOnly" onchange="render()"> S&amp;P 500 uniquement</label></div>
+  <div class="row2">Capi. min. <input type="number" id="minCap" value="2" step="1" min="0" style="width:64px" oninput="render()"> <span id="capU">Md$</span></div>
   <div class="row2">Secteur <select id="sector" onchange="render()"><option value="">tous</option></select></div>
   <div class="row2"><label><input type="checkbox" id="noFin" onchange="render()"> Exclure banques / assurances</label></div>
   <h3><span>Qualité <span class="lbl" id="qTol"></span></span><button class="linkbtn" onclick="resetCrit()">réinitialiser</button></h3>
@@ -137,11 +140,12 @@ td.sec{font-family:var(--serif);font-size:13.5px;color:var(--ink-2);text-align:l
   <h3>Prix</h3>
   <div id="pCrit"></div>
   <p class="note">Les seuils par défaut viennent de <a href="https://github.com/MassimoEpicureo/stock-ing/blob/main/criteria.json" target="_blank" rel="noopener">criteria.json</a>, le fichier unique partagé avec Notion. Les modifier ici ne sert qu'à explorer : pour changer la règle partout, modifiez ce fichier.</p>
-  <p class="note">Données : rapports annuels déposés à la SEC (10-K / 20-F) et cours de clôture, mis à jour chaque soir de bourse, sans clé API.</p>
+  <p class="note" id="srcNote">Données : rapports annuels déposés à la SEC (10-K / 20-F) et cours de clôture, mis à jour chaque soir de bourse, sans clé API.</p>
   <p class="note"><a href="legacy/index_finnhub.html">Ancienne version (Finnhub)</a></p>
 </aside>
 
 <main>
+  <div class="mk" role="group" aria-label="Marché"><button id="mkUS" class="on" aria-pressed="true" onclick="setMarket('US')">États-Unis</button><button id="mkFR" aria-pressed="false" onclick="setMarket('FR')">CAC 40</button></div>
   <h1 id="title">Compounders à prix raisonnable</h1>
   <p class="sub" id="subtitle"></p>
   <div id="alert"></div>
@@ -158,6 +162,10 @@ td.sec{font-family:var(--serif);font-size:13.5px;color:var(--ink-2);text-align:l
 const DATA_BRANCH=new URLSearchParams(location.search).get('donnees')==='test'?'data-test':'data';
 const DATA_URLS=[`https://raw.githubusercontent.com/MassimoEpicureo/stock-ing/${DATA_BRANCH}/screen.json`].concat(DATA_BRANCH==='data'?['data/screen.json']:[]);
 const CRIT_URLS=['criteria.json','https://raw.githubusercontent.com/MassimoEpicureo/stock-ing/main/criteria.json'];
+/* Deux marchés, un seul écran : mêmes critères, mêmes filtres. Le CAC 40 vient de pipeline/cac40.py. */
+const FR_BRANCH=DATA_BRANCH==='data'?'data-cac40':'data-cac40-test';
+const MK={US:{urls:DATA_URLS,cap:'Md$'},FR:{urls:[`https://raw.githubusercontent.com/MassimoEpicureo/stock-ing/${FR_BRANCH}/screen.json`],cap:'Md€'}};
+let market=(new URLSearchParams(location.search).get('marche')==='cac40'||/\.(PA|AS)$/i.test(location.hash))?'FR':'US', US_NOTE='';
 let CRIT=null, ROWS=[], META=null, TH={}, tab='A', sortKey=null, sortDir=1, limit=150;
 
 const COLS=[
@@ -191,14 +199,42 @@ async function init(){
   try{ document.documentElement.dataset.theme=localStorage.getItem('si-theme')||'light'; }catch(e){}
   try{
     CRIT=await fetchFirst(CRIT_URLS);
-    const d=await fetchFirst(DATA_URLS); ROWS=d.rows; META=d.meta;
-    const SO=CRIT.sector_overrides||{}; ROWS.forEach(r=>{ const o=SO[r.ticker]; if(o&&o.sector) r.sector=o.sector; });
-  }catch(e){
-    document.getElementById('stat').textContent='données indisponibles';
-    document.getElementById('alert').innerHTML=`<div class="alert">Impossible de charger les données (${esc(e.message)}). Le calcul quotidien n'a peut-être pas encore tourné.</div>`;
-    return;
+    US_NOTE=document.getElementById('srcNote').innerHTML;
+    await loadMarket();
+  }catch(e){ dataError(e); }
+  if(CRIT) resetCrit(true);
+  showMarket();
+}
+async function loadMarket(){
+  const k=market, M=MK[k];
+  if(!M.data){ M.data=await fetchFirst(M.urls);
+    const SO=CRIT.sector_overrides||{}; M.data.rows.forEach(r=>{ const o=SO[r.ticker]; if(o&&o.sector) r.sector=o.sector; });
   }
-  resetCrit(true);
+  if(k===market){ ROWS=M.data.rows; META=M.data.meta; }
+}
+function dataError(e){
+  ROWS=[]; META=null;
+  document.getElementById('stat').textContent='données indisponibles';
+  document.getElementById('alert').innerHTML=`<div class="alert">Impossible de charger les données ${market==='FR'?'du CAC 40 ':''}(${esc(e.message)}). Le calcul quotidien n'a peut-être pas encore tourné.</div>`;
+  document.getElementById('tbody').innerHTML=''; document.getElementById('more').innerHTML='';
+}
+async function setMarket(k){
+  if(k===market) return;
+  market=k; sortKey=null; limit=150; closeMd();
+  const u=new URL(location); k==='FR'?u.searchParams.set('marche','cac40'):u.searchParams.delete('marche'); u.hash=''; history.replaceState(null,'',u);
+  document.getElementById('stat').textContent='chargement…';
+  try{ await loadMarket(); }catch(e){ if(k===market) dataError(e); }
+  if(k===market) showMarket();
+}
+/* Met l'écran au marché choisi : libellés, devise, secteurs, date des données */
+function showMarket(){
+  const fr=market==='FR';
+  [['mkUS',!fr],['mkFR',fr]].forEach(([id,on])=>{ const b=document.getElementById(id); b.classList.toggle('on',on); b.setAttribute('aria-pressed',on); });
+  document.getElementById('spRow').style.display=fr?'none':''; if(fr) document.getElementById('spOnly').checked=false;
+  document.getElementById('capU').textContent=MK[market].cap;
+  document.getElementById('srcNote').innerHTML=fr?"Données : rapports annuels officiels (format européen ESEF), complétés par Yahoo Finance quand un chiffre manque ; cours de clôture de Paris, mis à jour chaque soir de bourse.":US_NOTE;
+  if(!META) return;
+  document.getElementById('alert').innerHTML='';
   const secs=[...new Set(ROWS.map(r=>r.sector).filter(Boolean))].sort();
   document.getElementById('sector').innerHTML='<option value="">tous</option>'+secs.map(s=>`<option>${esc(s)}</option>`).join('');
   // Date de la séance de clôture contenue dans les données (anciens fichiers : date de génération)
@@ -214,7 +250,9 @@ async function init(){
   openFromHash();
 }
 /* index.html#KO ouvre directement la fiche (lien depuis la page Portefeuille) */
-function openFromHash(){ const t=decodeURIComponent(location.hash.slice(1)).toUpperCase(); if(t&&ROWS.some(r=>r.ticker===t)) openMd(t); }
+async function openFromHash(){ const t=decodeURIComponent(location.hash.slice(1)).toUpperCase(); if(!t) return;
+  const k=/\.(PA|AS)$/.test(t)?'FR':'US'; if(k!==market){ await setMarket(k); }
+  if(t&&ROWS.some(r=>r.ticker===t)) openMd(t); }
 window.addEventListener('hashchange',openFromHash);
 function frDate(iso){ const m=/^(\d{4})-(\d{2})-(\d{2})/.exec(iso||''); return m?`${m[3]}/${m[2]}/${m[1]}`:''; }
 /* Origine du secteur quand il ne vient pas de Nasdaq le jour même */
@@ -289,12 +327,13 @@ function renderTabs(){
   const L=CRIT.lists[tab];
   document.getElementById('title').textContent=L?L.label:(tab==='FAV'?'Mes favoris':'Toutes les sociétés');
   document.getElementById('subtitle').textContent=L?L.help:(tab==='FAV'?"Sociétés marquées d'une étoile (enregistrées dans ce navigateur).":'Univers complet après filtres.');
+  if(market==='FR'&&tab==='D') document.getElementById('subtitle').textContent+=' Liste vide pour le CAC 40 : les rapports numériques européens ne remontent qu\'à 2020, or la règle exige 8 exercices bénéficiaires.';
 }
 function render(){
   if(!ROWS.length) return;
   renderTabs();
   const res=filtered();
-  document.getElementById('thead').innerHTML=COLS.map(([k,l])=>`<th onclick="sortBy('${k}')">${l}${sortKey===k?(sortDir>0?' ↑':' ↓'):''}</th>`).join('');
+  document.getElementById('thead').innerHTML=COLS.map(([k,l])=>`<th onclick="sortBy('${k}')">${k==='mcap_bn'?'Capi '+MK[market].cap:l}${sortKey===k?(sortDir>0?' ↑':' ↓'):''}</th>`).join('');
   const rows=res.slice(0,limit).map(({r,e})=>{
     const cells=COLS.map(([k])=>{
       if(k==='fav') return `<td><button class="star ${FAV.has(r.ticker)?'on':''}" title="Favori" onclick="toggleFav('${r.ticker}',event)">${FAV.has(r.ticker)?'★':'☆'}</button></td>`;
@@ -336,6 +375,7 @@ function openMd(t){
   const facts=[iso?`${flagHTML(iso)}<b>${esc(iso.toUpperCase())}</b>`:'', mt.founded?`Fondée en <b>${mt.founded}</b>`:'',
     `${esc(sectFR(r.sector))}${r.industry?' · '+esc(r.industry):''}${sectorNote(r)?` <span class="lbl">(${esc(sectorNote(r))})</span>`:''}`, mt.website?`<a href="${esc(mt.website)}" target="_blank" rel="noopener">site officiel ↗</a>`:''].filter(Boolean).map(x=>`<span>${x}</span>`).join('<span style="color:var(--rule)">|</span>');
   const desc=mt.desc?`<p class="desc">${esc(mt.desc.text)} ${mt.desc.url?`<a href="${esc(mt.desc.url)}" target="_blank" rel="noopener">${mt.desc.url.includes('wikidata')?'Wikidata':'Wikipédia'}${mt.desc.lang==='en'?' (en)':''} ↗</a>`:''}</p>`:'<p class="desc" style="color:var(--ink-3)">Description non trouvée.</p>';
+  const fr=market==='FR', cu=fr?'€':'$', as=r.accounts_src;
   const sec=`https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany&CIK=${r.cik}&type=10-K&dateb=&owner=include&count=40`;
   document.getElementById('mdc').innerHTML=`
     <div style="display:flex;justify-content:space-between;align-items:center;gap:12px">
@@ -344,15 +384,16 @@ function openMd(t){
       <button class="linkbtn" onclick="closeMd()">fermer ✕</button></div>
     <div class="facts">${facts}</div>
     ${desc}
-    <p class="sub">Cours ${fmt(r.price,'price')} $${r.price_date?' (clôture du '+frDate(r.price_date)+')':''} · capi ${fmt(r.mcap_bn)} Md$${(r.mcap_source&&r.mcap_source!=='nasdaq'&&r.mcap_note)?' <span class="lbl">('+esc(r.mcap_note)+')</span>':''} · dernier exercice FY${r.last_fy} (clos le ${r.last_fy_end}) · listes : ${e.lists.join(', ')||'aucune'}</p>
+    <p class="sub">Cours ${fmt(r.price,'price')} ${cu}${r.price_date?' (clôture du '+frDate(r.price_date)+')':''} · capi ${fmt(r.mcap_bn)} Md${cu}${(r.mcap_source&&r.mcap_source!=='nasdaq'&&r.mcap_note)?' <span class="lbl">('+esc(r.mcap_note)+')</span>':''} · dernier exercice FY${r.last_fy} (clos le ${r.last_fy_end}) · listes : ${e.lists.join(', ')||'aucune'}</p>
     ${r.flag?`<p class="flag">⚠ ${esc(r.flag)}</p>`:''}
     <div class="chk">${chk}</div>
     <p class="lbl" style="margin-bottom:6px">Évolution sur ${ys.length} exercices</p>
     <div class="charts">${charts}</div>
-    <p class="lbl" style="margin-bottom:6px">Historique publié (10-K / 20-F) · variation par rapport à l'exercice précédent</p>
+    <p class="lbl" style="margin-bottom:6px">Historique publié (${fr?'rapports annuels européens':'10-K / 20-F'}) · variation par rapport à l'exercice précédent</p>
     <div class="tw">${hist}</div>
     <p class="note">Moyennes 5 ans : marge nette ${fmt(m.net_margin_avg5)} % · ROCE ${fmt(m.roce_avg5)} % · ${m.years_profitable}/${m.years_available} exercices bénéficiaires · P/B ${fmt(m.pb)}.
-    Chiffres calculés automatiquement depuis les dépôts XBRL : à vérifier dans les rapports avant toute décision. <a href="${sec}" target="_blank" rel="noopener">Rapports annuels sur EDGAR ↗</a></p>`;
+    ${fr?`Origine des comptes : ${as.officiel.length?'rapport officiel pour '+as.officiel.join(', '):'aucun rapport officiel lisible'}${as.yahoo.length?' ; Yahoo Finance pour '+as.yahoo.join(', '):''}${Object.keys(as.complete).length?' ; quelques champs complétés par Yahoo en '+Object.keys(as.complete).join(', '):''}. À vérifier dans les rapports avant toute décision.${r.lei?` <a href="https://filings.xbrl.org/entity/${encodeURIComponent(r.lei)}" target="_blank" rel="noopener">Rapports officiels ↗</a>`:''}`
+      :`Chiffres calculés automatiquement depuis les dépôts XBRL : à vérifier dans les rapports avant toute décision. <a href="${sec}" target="_blank" rel="noopener">Rapports annuels sur EDGAR ↗</a>`}</p>`;
   document.getElementById('md').classList.add('on');
 }
 function chartHTML(title, ys, vals, unit, inBn){

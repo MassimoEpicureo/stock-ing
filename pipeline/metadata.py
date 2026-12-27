@@ -47,9 +47,12 @@ def load_previous():
     try: return r.json() if r else {}
     except Exception: return {}
 
-def _sparql(ciks=None, tickers=None):
-    """Par CIK (P5531) ou, à défaut, par ticker coté au NYSE (Q13677) / Nasdaq (Q82059)."""
-    if ciks:
+def _sparql(ciks=None, tickers=None, isins=None):
+    """Par CIK (P5531) ou, à défaut, par ticker coté au NYSE (Q13677) / Nasdaq (Q82059). CAC 40 : par ISIN (P946)."""
+    if isins:
+        vals = " ".join(f'"{i}"' for i in isins)
+        ident = f'VALUES ?cik {{ {vals} }}\n  ?item wdt:P946 ?cik .'
+    elif ciks:
         vals = " ".join(f'"{c:010d}" "{c}"' for c in ciks)
         ident = f'VALUES ?cik {{ {vals} }}\n  ?item wdt:P5531 ?cik .'
     else:
