@@ -110,7 +110,7 @@ def resolve(c, store):
     c["ticker"] = c.get("ticker") or m.get("ticker")
     if not c.get("cac40"):
         ind = m.get("industry") or ""
-        c.update(name=m.get("name") or c["name"], sector=SECT.get(m.get("sector"), ""), industry=ind,
+        c.update(name=re.sub(r"\s+(Soci[ée]t[ée]|soci[ée]t[ée])\b.*$", "", m.get("name") or c["name"]), sector=SECT.get(m.get("sector"), ""), industry=ind,
                  fin=bool(re.match(r"(Banks|Insurance)", ind)) and "Broker" not in ind)
     return c
 
@@ -193,17 +193,23 @@ def official_facts(store, c):
         except Exception as e: log(f"  ! dépôts AMF de {c['name']} : {str(e)[:150]}")
     # Chaque rapport contient aussi l'exercice précédent : on ne télécharge que ceux qui apportent un exercice absent.
     rep, facts, seen = mem.setdefault("rapports", {}), {}, set()
-    for x in mem.get("depots") or []:
-        y = int(x["filed"][:4] or 0)
-        if x["url"] not in rep and y - 1 not in seen and time_left():
-            try:
-                rep[x["url"]] = [f for f in ixbrl_facts(B.get(x["url"], timeout=(10, 180)).content)]
-                time.sleep(0.1)
+    def read(x):
+        if x["url"] not in rep and time_left():
+            try: rep[x["url"]] = ixbrl_facts(B.get(x["url"], timeout=(10, 180)).content); time.sleep(0.1)
             except zipfile.BadZipFile: rep[x["url"]] = []
-            except Exception as e: log(f"  ! rapport de {c['name']} ({x['filed']}) : {str(e)[:150]}"); continue
+            except Exception as e: log(f"  ! rapport de {c['name']} ({x['filed']}) : {str(e)[:150]}")
+        if x["url"] in used: return
+        used.add(x["url"])
         for con, u, a, b, v in rep.get(x["url"]) or []:
             facts.setdefault(con, {"units": {}})["units"].setdefault(u, []).append({"start": a, "end": b, "val": v, "form": "20-F", "filed": x["filed"]})
             if con.startswith("ProfitLoss") and a and 340 <= (B.pdate(b) - B.pdate(a)).days <= 380: seen.add(B.fy_of(B.pdate(b)))
+    used, depots = set(), [{**x, "y": int(x["filed"][:4] or 0)} for x in mem.get("depots") or []]
+    for x in depots:
+        if x["y"] - 1 not in seen: read(x)
+    # Exercices encore absents sur la fenêtre de 5 ans : on les prend dans le rapport de l'année suivante (comparatif).
+    for y in range(max(seen, default=0) - 5, max(seen, default=0)) if seen else []:
+        for x in depots:
+            if y not in seen and x["y"] in (y + 1, y + 2): read(x)
     if facts: return {"ifrs-full": facts}, "AMF"
     f = load_esef(store, c["lei"]) if c.get("lei") and _fxo["ok"] else {}
     return f, "filings.xbrl.org" if f else None
