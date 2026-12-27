@@ -108,19 +108,29 @@ tfoot td{font-weight:500;background:var(--sunk)}
 .mdc{background:var(--card);border:1px solid var(--rule);max-width:520px;width:100%;padding:20px 22px}
 .pick{display:flex;align-items:center;gap:8px;font-size:14px;margin-top:2px}
 @media(max-width:700px){.hd{flex-wrap:wrap;height:auto;padding:10px}.hstat{margin-left:0}main{padding:16px 12px 50px}h1{font-size:25px}.donut svg{width:170px;height:170px}.f{grid-template-columns:100px minmax(0,1fr)}}
+/* Une couleur par marché : vert = États-Unis, bleu = Europe */
+:root[data-market="UE"]{--paper:oklch(0.972 0.008 255);--sunk:oklch(0.952 0.010 255);--rule:oklch(0.885 0.014 255);--rule-2:oklch(0.930 0.010 255);
+  --accent:oklch(0.42 0.125 262);--accent-2:oklch(0.57 0.120 262);--accent-soft:oklch(0.945 0.026 262)}
+:root[data-theme="dark"][data-market="UE"]{--paper:oklch(0.180 0.018 262);--card:oklch(0.222 0.022 262);--sunk:oklch(0.202 0.020 262);--rule:oklch(0.330 0.028 262);--rule-2:oklch(0.275 0.024 262);
+  --accent:oklch(0.75 0.110 262);--accent-2:oklch(0.65 0.115 262);--accent-soft:oklch(0.290 0.055 262)}
+.hd{border-top:4px solid var(--accent)} .brand span{white-space:nowrap}
+.mk{display:inline-flex;margin-bottom:14px;border:1px solid var(--rule);border-radius:3px;overflow:hidden}
+.mk button{height:34px;padding:0 16px;background:var(--card);border:0;font-size:15px;color:var(--ink-2);cursor:pointer;white-space:nowrap}
+.mk button.on{background:var(--accent);color:var(--card)}
 </style>
 </head>
 <body>
 <header class="hd">
   <a class="brand" href="index.html"><i></i><span>Stock-Ing</span></a>
-  <nav class="nav"><a href="index.html">Screener</a><a class="on" href="portefeuille.html">Portefeuille</a></nav>
+  <nav class="nav"><a href="index.html" id="scr">Screener</a><a class="on" href="portefeuille.html">Portefeuille</a></nav>
   <span class="hstat" id="stat">chargement…</span>
   <button class="tbtn" onclick="toggleTheme()" title="Thème">☾</button>
 </header>
 
 <main>
+  <div class="mk" role="group" aria-label="Marché"><button id="mkUS" class="on" aria-pressed="true" onclick="setMarket('US')">États-Unis</button><button id="mkUE" aria-pressed="false" onclick="setMarket('UE')">UE</button></div>
   <div class="top">
-    <div><h1>Mon portefeuille <span class="lbl">CTO · en euros</span></h1>
+    <div><h1><span id="ttl">Mon portefeuille</span> <span class="lbl" id="ttl2">CTO · en euros</span></h1>
     <p class="sub" id="fxline" style="margin-bottom:0"></p></div>
     <div style="display:flex;gap:6px;flex-wrap:wrap">
       <button class="btn pri" onclick="openForm()">+ Ajouter une action</button>
@@ -144,7 +154,7 @@ tfoot td{font-weight:500;background:var(--sunk)}
       <div class="card">
         <h2>Simuler une nouvelle action</h2>
         <div class="f">
-          <label for="simT">Société</label><input id="simT" list="tickers" placeholder="MSFT ou Microsoft" oninput="sim()" autocomplete="off">
+          <label for="simT">Société</label><input id="simT" list="tickers" placeholder="" oninput="sim()" autocomplete="off">
           <label for="simA">Montant</label><div class="pick"><input id="simA" type="number" min="0" step="100" value="2000" oninput="sim()"> €</div>
         </div>
         <div class="err" id="simErr"></div>
@@ -155,7 +165,7 @@ tfoot td{font-weight:500;background:var(--sunk)}
     <div style="display:flex;justify-content:space-between;align-items:baseline;margin:6px 0 8px"><h2 style="margin:0">Lignes</h2><span class="lbl" id="nlines"></span></div>
     <div class="tw"><table><thead><tr id="thead"></tr></thead><tbody id="tbody"></tbody><tfoot id="tfoot"></tfoot></table></div>
     <p class="note">Le portefeuille est enregistré dans ce navigateur uniquement : il n'est pas envoyé sur GitHub et n'apparaît pas sur un autre appareil. Utilise « Exporter » pour garder une sauvegarde et « Importer » pour le récupérer ailleurs.
-    Cours et ratios : clôture du dernier soir de bourse et dernier rapport annuel déposé à la SEC (10-K / 20-F), calculés automatiquement, à vérifier avant toute décision.
+    Cours et ratios : clôture du dernier soir de bourse et dernier rapport annuel <span id="srcTxt"></span>, calculés automatiquement, à vérifier avant toute décision.
     Les ratios du portefeuille sont pondérés par la valeur de chaque ligne ; le PER et le P/FCF sont des moyennes harmoniques (bénéfice total du portefeuille rapporté à sa valeur), en excluant les sociétés en perte.</p>
   </section>
 </main>
@@ -172,21 +182,29 @@ const SECT_FR={'Technology':'Technologie','Telecommunications':'Télécommunicat
   'Energy':'Énergie','Utilities':'Services aux collectivités','Miscellaneous':'Divers'};
 const sectFR=s=>SECT_FR[s]||s||'Non classé';
 const COLORS=['#2f6f5e','#c8773a','#4f7fb8','#b8973a','#9a5a8c','#6f9a4a','#b85450','#5f8f9a','#8a7a66'];
-const LS='si-pf';
+/* Deux portefeuilles séparés, un par marché. Celui des États-Unis garde sa clé d'origine (« si-pf »). */
+const MK={
+  US:{ls:'si-pf',urls:DATA_URLS,ttl:'Mon portefeuille',sub:'CTO · en euros',cu:'$',ex:'MSFT ou Microsoft',tk:'KO',src:'déposé à la SEC (10-K / 20-F)',uni:'NYSE / Nasdaq ≥ 2 Md$'},
+  UE:{ls:'si-pf-ue',urls:['https://raw.githubusercontent.com/MassimoEpicureo/stock-ing/data-ue/screen.json'],ttl:'Mon portefeuille UE',sub:'Simulation · en euros',cu:'€',ex:'MC ou LVMH',tk:'MC',src:'publié (format européen ESEF, complété par Yahoo Finance)',uni:'Euronext Paris'}};
+let market=new URLSearchParams(location.search).get('marche')==='ue'?'UE':'US';
+const M=()=>MK[market];
+/* « MC » suffit pour MC.PA */
+const tk=t=>{ t=t.trim().toUpperCase(); return market==='UE'&&!BY[t]?([t+'.PA',t+'.AS'].find(x=>BY[x])||t):t; };
 let ROWS=[], BY={}, META=null, FX=null, FXSRC='', PF=load(), editId=null, sortK='value', sortD=-1;
 let REGION; try{ REGION=new Intl.DisplayNames(['fr'],{type:'region'}); }catch(e){}
 
 /* ---------- mémoire (navigateur) ---------- */
 function blank(){ return {v:1, lines:[], kpis:['value','pl','yield','income','pe','roce','ndfcf','top'], view:'sector', fxManual:null}; }
-function load(){ try{ const p=JSON.parse(localStorage.getItem(LS)||'null'); if(p&&Array.isArray(p.lines)) return Object.assign(blank(),p); }catch(e){} return blank(); }
-function save(){ try{ localStorage.setItem(LS,JSON.stringify(PF)); }catch(e){ showAlert("Ce navigateur refuse l'enregistrement (navigation privée ?). Exporte ton portefeuille pour ne pas le perdre."); } }
+function load(){ try{ const p=JSON.parse(localStorage.getItem(M().ls)||'null'); if(p&&Array.isArray(p.lines)) return Object.assign(blank(),p); }catch(e){} return blank(); }
+function save(){ try{ localStorage.setItem(M().ls,JSON.stringify(PF)); }catch(e){ showAlert("Ce navigateur refuse l'enregistrement (navigation privée ?). Exporte ton portefeuille pour ne pas le perdre."); } }
 function exportPf(){
-  const b=new Blob([JSON.stringify(PF,null,1)],{type:'application/json'}), a=document.createElement('a');
-  a.href=URL.createObjectURL(b); a.download=`stock-ing-portefeuille-${new Date().toISOString().slice(0,10)}.json`; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+  const b=new Blob([JSON.stringify({...PF,market},null,1)],{type:'application/json'}), a=document.createElement('a');
+  a.href=URL.createObjectURL(b); a.download=`stock-ing-portefeuille-${market==='UE'?'ue-':''}${new Date().toISOString().slice(0,10)}.json`; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),1000);
 }
 function importPf(inp){
   const f=inp.files[0]; if(!f) return; const rd=new FileReader();
   rd.onload=()=>{ try{ const p=JSON.parse(rd.result); if(!p||!Array.isArray(p.lines)) throw 0;
+      if((p.market||'US')!==market) return showAlert(`Cette sauvegarde est celle du portefeuille ${market==='UE'?'américain':'UE'} : change de marché avant de l'importer.`);
       if(PF.lines.length && !confirm(`Remplacer les ${PF.lines.length} lignes actuelles par les ${p.lines.length} du fichier ?`)) return;
       PF=Object.assign(blank(),p); save(); render(); }catch(e){ showAlert("Ce fichier n'est pas une sauvegarde Stock-Ing valide."); } inp.value=''; };
   rd.readAsText(f);
@@ -213,16 +231,32 @@ function country(r){ const c=r&&r.meta&&(r.meta.country||r.meta.hq_country); if(
 async function fetchJSON(u){ const r=await fetch(u,{cache:'no-cache'}); if(!r.ok) throw new Error('HTTP '+r.status); return r.json(); }
 async function init(){
   try{ document.documentElement.dataset.theme=localStorage.getItem('si-theme')||'light'; }catch(e){}
-  for(const u of DATA_URLS){ try{ const d=await fetchJSON(u); ROWS=d.rows; META=d.meta; break; }catch(e){} }
+  await loadMarket();
+}
+async function setMarket(k){
+  if(k===market) return; market=k; closeForm(); showAlert('');
+  const u=new URL(location); k==='UE'?u.searchParams.set('marche','ue'):u.searchParams.delete('marche'); history.replaceState(null,'',u);
+  document.getElementById('simT').value=''; document.getElementById('stat').textContent='chargement…';
+  await loadMarket();
+}
+async function loadMarket(){
+  const k=market, fr=k==='UE'; PF=load(); ROWS=[]; BY={}; META=null; FX=null;
+  document.documentElement.dataset.market=k;
+  [['mkUS',!fr],['mkUE',fr]].forEach(([id,on])=>{ const b=document.getElementById(id); b.classList.toggle('on',on); b.setAttribute('aria-pressed',on); });
+  document.getElementById('scr').href=fr?'index.html?marche=ue':'index.html';
+  document.getElementById('ttl').textContent=M().ttl; document.getElementById('ttl2').textContent=M().sub; document.getElementById('srcTxt').textContent=M().src; document.getElementById('simT').placeholder=M().ex;
+  for(const u of M().urls){ try{ const d=await fetchJSON(u); if(k!==market) return; ROWS=d.rows; META=d.meta; break; }catch(e){} }
+  if(k!==market) return;
   if(!ROWS.length){ document.getElementById('stat').textContent='données indisponibles'; showAlert("Impossible de charger les cours du screener. Les lignes s'affichent sans valeur actuelle."); }
   for(const u of CRIT_URLS){ try{ const c=await fetchJSON(u); const SO=c.sector_overrides||{}; ROWS.forEach(r=>{ const o=SO[r.ticker]; if(o&&o.sector) r.sector=o.sector; }); break; }catch(e){} }
   ROWS.forEach(r=>BY[r.ticker]=r);
   document.getElementById('tickers').innerHTML=ROWS.map(r=>`<option value="${esc(r.ticker)}">${esc(r.name)}</option>`).join('');
   if(META){ const dt=new Date(META.generated_at); document.getElementById('stat').textContent=`cours du ${dt.toLocaleDateString('fr-FR')}`; }
   await loadFx();
-  render();
+  if(k===market) render();
 }
 async function loadFx(){
+  if(market==='UE'){ FX=1; FXSRC=''; return; }          // cours et prix de revient déjà en euros
   if(PF.fxManual){ FX=PF.fxManual; FXSRC='saisi à la main'; return; }
   if(META&&META.fx&&META.fx.usd_per_eur){ FX=META.fx.usd_per_eur; FXSRC=`${META.fx.source}${META.fx.date?' du '+new Date(META.fx.date).toLocaleDateString('fr-FR'):''}`; return; }
   for(const u of FX_URLS){ try{ const d=await fetchJSON(u); if(d.rates&&d.rates.USD){ FX=d.rates.USD; FXSRC=`BCE via Frankfurter${d.date?' du '+new Date(d.date).toLocaleDateString('fr-FR'):''}`; return; } }catch(e){} }
@@ -259,7 +293,7 @@ function aggregate(L){
 const cov=o=>o.cov&&o.cov<0.995?`sur ${nf(o.cov*100)} % du portefeuille`:'';
 const KPI={
   value:['Valeur actuelle',a=>eur(a.V),a=>`investi ${eur(a.C)}`],
-  pl:['Plus-value latente',a=>`<span class="${sgn(a.PL)}">${a.PL>0?'+':''}${eur(a.PL)}</span>`,a=>`<span class="${sgn(a.PLP)}">${pct(a.PLP,1,true)}</span> change compris`],
+  pl:['Plus-value latente',a=>`<span class="${sgn(a.PL)}">${a.PL>0?'+':''}${eur(a.PL)}</span>`,a=>`<span class="${sgn(a.PLP)}">${pct(a.PLP,1,true)}</span>${market==='UE'?'':' change compris'}`],
   yield:['Rendement du dividende',a=>pct(a.yld,2),a=>`${pct(a.yoc,2)} sur prix de revient`],
   income:['Dividendes annuels estimés',a=>eur(a.inc),a=>'bruts, au dernier exercice'],
   pe:['PER du portefeuille',a=>nf(a.pe.v,1),a=>cov(a.pe)||'moyenne harmonique'],
@@ -278,7 +312,7 @@ function groupKey(x,v){ if(v==='company') return x.name; if(v==='country') retur
 
 /* ---------- rendu ---------- */
 function render(){
-  document.getElementById('fxline').innerHTML=FX?`1 € = ${nf(FX,4)} $ · ${esc(FXSRC)} <button class="linkbtn" onclick="setFx()">modifier</button>`:
+  document.getElementById('fxline').innerHTML=market==='UE'?'Cours et prix de revient en euros : aucun effet de change.':FX?`1 € = ${nf(FX,4)} $ · ${esc(FXSRC)} <button class="linkbtn" onclick="setFx()">modifier</button>`:
     `<span class="neg">Taux de change introuvable.</span> <button class="linkbtn" onclick="setFx()">saisir le taux</button>`;
   const L=PF.lines.map(lineCalc), a=aggregate(L);
   const sel=document.getElementById('kpisel');
@@ -322,7 +356,7 @@ function drawDonut(L,a){
 
 const COLS=[['name','Société'],['q','Actions'],['pru','PRU'],['px','Cours $'],['value','Valeur €'],['w','Poids'],['pl','+/- value €'],['plp','+/- %'],['lists','Listes'],['act','']];
 function drawTable(L,a){
-  document.getElementById('thead').innerHTML=COLS.map(([k,l])=>`<th ${k!=='act'?`onclick="sortBy('${k}')"`:''}>${l}${sortK===k?(sortD>0?' ↑':' ↓'):''}</th>`).join('');
+  document.getElementById('thead').innerHTML=COLS.map(([k,l])=>`<th ${k!=='act'?`onclick="sortBy('${k}')"`:''}>${k==='px'?'Cours '+M().cu:l}${sortK===k?(sortD>0?' ↑':' ↓'):''}</th>`).join('');
   const v=(x,k)=>k==='name'?x.name:k==='q'?x.l.q:k==='pru'?x.l.pru:k==='w'?(x.value||0):k==='lists'?x.lists.join(''):x[k];
   L.sort((p,q)=>{ const A=v(p,sortK),B=v(q,sortK); if(A==null) return 1; if(B==null) return -1; return (A>B?1:A<B?-1:0)*sortD; });
   document.getElementById('tbody').innerHTML=L.map(x=>{ const w=x.value?x.value/a.V*100:null;
@@ -345,36 +379,36 @@ function openForm(id,pre){
   document.getElementById('mdc').innerHTML=`
     <div style="display:flex;justify-content:space-between;align-items:baseline"><h2>${id?'Modifier la ligne':'Ajouter une action'}</h2><button class="linkbtn" onclick="closeForm()">fermer ✕</button></div>
     <div class="f">
-      <label for="fT">Ticker</label><input id="fT" list="tickers" value="${esc(l.t)}" placeholder="KO" autocomplete="off" oninput="formHint()" ${id?'readonly':''}>
+      <label for="fT">Ticker</label><input id="fT" list="tickers" value="${esc(l.t)}" placeholder="${M().tk}" autocomplete="off" oninput="formHint()" ${id?'readonly':''}>
       <span></span><span id="fHint" class="note" style="margin:0"></span>
       <label for="fQ">Nombre d'actions</label><input id="fQ" type="number" min="0" step="any" value="${esc(l.q)}">
-      <label for="fP">Prix de revient unitaire</label><div class="pick"><input id="fP" type="number" min="0" step="any" value="${esc(l.pru)}"><select id="fC" style="width:70px"><option value="EUR" ${l.cur!=='USD'?'selected':''}>€</option><option value="USD" ${l.cur==='USD'?'selected':''}>$</option></select></div>
+      <label for="fP">Prix de revient unitaire</label><div class="pick"><input id="fP" type="number" min="0" step="any" value="${esc(l.pru)}"><select id="fC" style="width:70px"><option value="EUR" ${l.cur!=='USD'?'selected':''}>€</option>${market==='UE'?'':`<option value="USD" ${l.cur==='USD'?'selected':''}>$</option>`}</select></div>
     </div>
     <div id="fMan" style="display:none">
-      <p class="note">Ce ticker n'est pas dans le screener (NYSE / Nasdaq ≥ 2 Md$). Saisis ses informations à la main ; tu devras mettre le cours à jour toi-même.</p>
-      <div class="f"><label for="fN">Nom</label><input id="fN" value="${esc(man.name||'')}"><label for="fS">Secteur</label><input id="fS" list="sectors" value="${esc(man.sector||'')}"><label for="fX">Cours actuel ($)</label><input id="fX" type="number" min="0" step="any" value="${esc(man.price??'')}"></div>
+      <p class="note">Ce ticker n'est pas dans le screener (${M().uni}). Saisis ses informations à la main ; tu devras mettre le cours à jour toi-même.</p>
+      <div class="f"><label for="fN">Nom</label><input id="fN" value="${esc(man.name||'')}"><label for="fS">Secteur</label><input id="fS" list="sectors" value="${esc(man.sector||'')}"><label for="fX">Cours actuel (${M().cu})</label><input id="fX" type="number" min="0" step="any" value="${esc(man.price??'')}"></div>
       <datalist id="sectors">${Object.values(SECT_FR).map(s=>`<option value="${s}">`).join('')}</datalist>
     </div>
-    <p class="note" style="margin-top:0">Le prix de revient en euros donne une plus-value qui inclut l'effet du change, comme sur ton relevé de compte-titres.</p>
+    <p class="note" style="margin-top:0;${market==='UE'?'display:none':''}">Le prix de revient en euros donne une plus-value qui inclut l'effet du change, comme sur ton relevé de compte-titres.</p>
     <div class="err" id="fErr"></div>
     <div style="display:flex;gap:8px;justify-content:flex-end"><button class="btn" onclick="closeForm()">Annuler</button><button class="btn pri" onclick="saveForm()">Enregistrer</button></div>`;
   document.getElementById('md').classList.add('on'); formHint(); document.getElementById(id||l.t?'fQ':'fT').focus();
 }
 function formHint(){
-  const t=document.getElementById('fT').value.trim().toUpperCase(), r=BY[t], h=document.getElementById('fHint');
+  const t=tk(document.getElementById('fT').value), r=BY[t], h=document.getElementById('fHint');
   document.getElementById('fErr').textContent='';
-  h.innerHTML=r?`${esc(r.name)} · ${esc(sectFR(r.sector))} · cours ${nf(r.price,2)} $${FX?' ('+eur(r.price/FX,2)+')':''}`:(t?'Absent du screener':'');
+  h.innerHTML=r?`${esc(r.name)} · ${esc(sectFR(r.sector))} · cours ${nf(r.price,2)} ${M().cu}${market==='US'&&FX?' ('+eur(r.price/FX,2)+')':''}`:(t?'Absent du screener':'');
   document.getElementById('fMan').style.display=(t&&!r)?'block':'none';
 }
 function saveForm(){
-  const t=document.getElementById('fT').value.trim().toUpperCase(), q=parseFloat(document.getElementById('fQ').value), pru=parseFloat(document.getElementById('fP').value), cur=document.getElementById('fC').value;
+  const t=tk(document.getElementById('fT').value), q=parseFloat(document.getElementById('fQ').value), pru=parseFloat(document.getElementById('fP').value), cur=document.getElementById('fC').value;
   const E=m=>{ document.getElementById('fErr').textContent=m; };
-  if(!/^[A-Z0-9.\-]{1,10}$/.test(t)) return E('Saisis un ticker valide, par exemple KO.');
+  if(!/^[A-Z0-9.\-]{1,10}$/.test(t)) return E('Saisis un ticker valide, par exemple '+M().tk+'.');
   if(!(q>0)) return E("Saisis un nombre d'actions supérieur à zéro.");
   if(!(pru>0)) return E('Saisis un prix de revient supérieur à zéro.');
   let manual=null;
   if(!BY[t]){ const n=document.getElementById('fN').value.trim(), px=parseFloat(document.getElementById('fX').value);
-    if(!n) return E('Saisis le nom de la société.'); if(!(px>0)) return E('Saisis le cours actuel en dollars.');
+    if(!n) return E('Saisis le nom de la société.'); if(!(px>0)) return E('Saisis le cours actuel en '+(market==='UE'?'euros':'dollars')+'.');
     manual={name:n,sector:document.getElementById('fS').value.trim()||'Non classé',price:px}; }
   if(editId){ Object.assign(PF.lines.find(x=>x.id===editId),{q,pru,cur,manual}); }
   else{
@@ -394,7 +428,7 @@ function sim(){
   const raw=document.getElementById('simT').value.trim(), amt=parseFloat(document.getElementById('simA').value);
   er.textContent='';
   if(!raw){ out.innerHTML='<p class="note" style="margin-top:0">Choisis une société du screener pour voir comment elle modifierait le portefeuille.</p>'; return; }
-  const t=raw.toUpperCase(); let r=BY[t]; if(!r){ const m=ROWS.filter(x=>x.name.toUpperCase().includes(t)); if(m.length===1) r=m[0]; }
+  const t=tk(raw); let r=BY[t]; if(!r){ const m=ROWS.filter(x=>x.name.toUpperCase().includes(t)); if(m.length===1) r=m[0]; }
   if(!r){ out.innerHTML=''; er.textContent='Société introuvable dans le screener. Choisis-la dans la liste proposée.'; return; }
   if(!(amt>0)){ out.innerHTML=''; er.textContent='Saisis un montant supérieur à zéro.'; return; }
   if(!FX||!r.price){ out.innerHTML=''; er.textContent='Cours ou taux de change indisponible pour cette société.'; return; }
@@ -419,7 +453,7 @@ function sim(){
   if(!r.lists.includes('A')&&!r.lists.includes('B')) warn.push("Cette société ne passe pas le filtre qualité du screener.");
   else if(r.lists.includes('B')) warn.push("Qualité validée, mais prix au-dessus de tes seuils (liste B).");
   if(r.flag) warn.push('Alerte données : '+r.flag);
-  out.innerHTML=`<div style="display:flex;align-items:center;margin-top:4px">${logoHTML(r.ticker,r)}<div><b style="font-weight:500">${esc(r.name)}</b> ${r.lists.map(l=>`<span class="L ${l}">${l}</span>`).join('')}<div class="lbl">${esc(r.ticker)} · ${esc(sec)} · ${nf(r.price,2)} $ · ≈ ${nf(q,q<10?2:0)} actions</div></div></div>
+  out.innerHTML=`<div style="display:flex;align-items:center;margin-top:4px">${logoHTML(r.ticker,r)}<div><b style="font-weight:500">${esc(r.name)}</b> ${r.lists.map(l=>`<span class="L ${l}">${l}</span>`).join('')}<div class="lbl">${esc(r.ticker)} · ${esc(sec)} · ${nf(r.price,2)} ${M().cu} · ≈ ${nf(q,q<10?2:0)} actions</div></div></div>
     <table class="cmp"><thead><tr><th>Indicateur</th><th>Avant</th><th>Après</th><th>Société</th></tr></thead><tbody>${rows.map(x=>`<tr><td>${esc(x[0])}</td><td>${x[1]}</td><td><b style="font-weight:500">${x[2]}</b></td><td>${x[3]??''}</td></tr>`).join('')}</tbody></table>
     ${warn.map(w=>`<p class="warnl">⚠ ${esc(w)}</p>`).join('')}
     <div style="display:flex;justify-content:flex-end;margin-top:8px"><button class="btn" onclick="openForm(null,{t:'${esc(r.ticker)}',q:${Math.floor(q*1000)/1000},pru:${Math.round(r.price/FX*100)/100},cur:'EUR'})">Ajouter au portefeuille…</button></div>`;
