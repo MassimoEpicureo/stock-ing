@@ -6,7 +6,9 @@ Stock-Ing — interface UE : données quotidiennes d'Euronext Paris (sans clé A
   Univers  : data.gouv.fr « Liste des sociétés cotées sur la place de Paris » + les 40 du CAC 40 (ue.json).
   Tickers  : Yahoo Finance, à partir du code ISIN (mémorisés), avec le secteur.
   Cours    : Yahoo Finance > Google Finance (feuille Google lisible par lien, aussi contrôle croisé).
-  Comptes  : rapport annuel officiel ESEF (filings.xbrl.org) > Yahoo > dernière version mémorisée.
+  Comptes  : rapport annuel officiel au format ESEF, lu dans le dépôt de l'État (info-financiere.gouv.fr, DILA/AMF)
+             > SEC pour les sociétés qui y déposent (« cik » dans ue.json) > filings.xbrl.org pour les sociétés
+             étrangères > Yahoo > dernière version mémorisée.
   Mêmes formules (build.py) et mêmes seuils (criteria.json) que les États-Unis.
 
 Sortie : out/screen.json, out/meta.json, out/comptes.json (mémoire : tickers, rapports déjà lus, fiches).
@@ -16,7 +18,7 @@ et reprend au passage suivant. Trop de données manquantes -> code 1 : la versio
   python pipeline/ue.py            construit les données
   python pipeline/ue.py expected   dernière séance de Paris close (AAAA-MM-JJ)
 """
-import csv, io, json, os, re, sys, time
+import csv, html, io, json, os, re, sys, time, urllib.parse, zipfile
 from datetime import date, datetime, time as dtime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
@@ -60,6 +62,8 @@ B.CONCEPTS["capex"].append(("ifrs-full", "PurchaseOfPropertyPlantAndEquipmentInt
                                          "InvestmentPropertyAndOtherNoncurrentAssets"))
 WANTED = {c for lst in B.CONCEPTS.values() for tax, c in lst if tax == "ifrs-full"}
 FXO = "https://filings.xbrl.org"
+DILA = "https://www.info-financiere.gouv.fr/api/explore/v2.1/catalog/datasets/flux-amf-new-prod/records"
+DILA_FILES = "https://fr.ftp.opendatasoft.com/datadila/"
 
 # ------------------------------------------------------------------ 1. Rapports annuels ESEF
 def load_universe(cfg, store):
@@ -96,7 +100,8 @@ def resolve(c, store):
         try:
             q = B.get(f"https://query2.finance.yahoo.com/v1/finance/search?q={c['isin']}&quotesCount=6&newsCount=0", ua=B.BROWSER_UA, timeout=(10, 30)).json().get("quotes") or []
             q = [x for x in q if x.get("quoteType") == "EQUITY"]
-            hit = next((x for x in q if str(x.get("symbol")).endswith(".PA")), None)
+            # Paris d'abord ; sinon la cotation principale à Amsterdam ou Bruxelles (en euros elle aussi)
+            hit = next((x for sfx in (".PA", ".AS", ".BR") for x in q if str(x.get("symbol")).endswith(sfx)), None)
             m = mem[c["isin"]] = {"ticker": hit["symbol"], "sector": hit.get("sector"), "industry": hit.get("industry"), "name": hit.get("longname") or hit.get("shortname"),
                                   "lu_le": date.today().isoformat()} if hit else {"lu_le": date.today().isoformat()}
             time.sleep(0.4)
@@ -108,6 +113,97 @@ def resolve(c, store):
                  fin=bool(re.match(r"(Banks|Insurance)", ind)) and "Broker" not in ind)
     return c
 
+def dila_filings(c):
+    """Rapports annuels ESEF (.zip / .xbri) déposés à l'AMF par la société, du plus récent au plus ancien."""
+    ids = [f'identificationsociete_iso_cd_isi="{c["isin"]}"'] + ([f'identificationsociete_iso_cd_lei="{c["lei"]}"'] if c.get("lei") else [])
+    out, off = {}, 0
+    types = '(type_d_information like "annuel" or sous_type_d_information like "annuel" or sous_type_d_information like "universel" or informationdeposee_inf_tit_inf like "annuel" or informationdeposee_inf_tit_inf like "universel" or informationdeposee_inf_tit_inf like "ESEF")'
+    while off < 300:
+        q = urllib.parse.urlencode({"where": f"({' or '.join(ids)}) and {types} and uin_dat_amf >= date'2021-01-01'", "order_by": "uin_dat_amf desc", "limit": 100, "offset": off,
+                                    "select": "uin_dat_amf,informationdeposee_inf_tit_inf,sous_type_d_information,url_de_recuperation"})
+        res = B.get(DILA + "?" + q, timeout=(10, 60)).json().get("results") or []
+        for x in res:
+            u = x.get("url_de_recuperation") or ""
+            if u.startswith(DILA_FILES) and re.search(r"\.(zip|xbri|xbr)$", u, re.I):
+                lib = f"{x.get('informationdeposee_inf_tit_inf')} {x.get('sous_type_d_information')}".lower()
+                if "semestriel" in lib and "annuel" not in lib and "universel" not in lib: continue
+                out[u] = {"url": u, "filed": str(x.get("uin_dat_amf") or "")[:10]}
+        if len(res) < 100: break
+        off += 100
+    return sorted(out.values(), key=lambda x: x["filed"], reverse=True)
+
+def ixbrl_facts(data):
+    """Chiffres balisés d'un rapport ESEF (archive contenant le document xHTML) : [balise, unité, début, fin, valeur]."""
+    out, seen = [], set()
+    z = zipfile.ZipFile(io.BytesIO(data))
+    for name in z.namelist():
+        if not re.search(r"\.x?html?$", name, re.I): continue
+        t = z.read(name).decode("utf-8", "replace")
+        ctx, unit = {}, {}
+        for m in re.finditer(r"<(?:[\w-]+:)?context\b[^>]*?\bid=[\"']([^\"']+)[\"'][^>]*>(.*?)</(?:[\w-]+:)?context>", t, re.S):
+            if re.search(r"(explicit|typed)Member", m[2]): continue                  # ventilation : ignorée
+            d = {k: v for k, v in re.findall(r"<(?:[\w-]+:)?(startDate|endDate|instant)[^>]*>\s*(\d{4}-\d\d-\d\d)", m[2])}
+            if d: ctx[m[1]] = (d.get("startDate"), d.get("endDate") or d.get("instant"))
+        for m in re.finditer(r"<(?:[\w-]+:)?unit\b[^>]*?\bid=[\"']([^\"']+)[\"'][^>]*>(.*?)</(?:[\w-]+:)?unit>", t, re.S):
+            unit[m[1]] = "/".join(x.split(":")[-1] for x in re.findall(r"measure[^>]*>\s*([^<\s]+)", m[2]))
+        for m in re.finditer(r"<(?:[\w-]+:)?nonFraction\b([^>]*)>(.*?)</(?:[\w-]+:)?nonFraction>", t, re.S):
+            a = dict(re.findall(r"([\w:-]+)\s*=\s*[\"']([^\"']*)[\"']", m[1]))
+            tax, _, concept = a.get("name", "").partition(":")
+            if tax != "ifrs-full" or concept not in WANTED or a.get("contextRef") not in ctx: continue
+            v = re.sub(r"\s", "", html.unescape(re.sub(r"<[^>]+>", "", m[2])))
+            f = a.get("format", "").lower().replace("-", "")
+            if "zero" in f or "nocontent" in f: num = 0.0
+            else:
+                v = v.replace(".", "").replace(",", ".") if "comma" in f else v.replace(",", "")
+                v = re.sub(r"[^\d.]", "", v)
+                try: num = float(v)
+                except ValueError: continue
+            num *= 10 ** int(a.get("scale") or 0) * (-1 if a.get("sign") == "-" else 1)
+            s0, s1 = ctx[a["contextRef"]]
+            key = (concept, unit.get(a.get("unitRef"), ""), s0, s1)
+            if key in seen: continue                                                  # première occurrence : états financiers
+            seen.add(key); out.append([*key, num])
+    return out
+
+def official_facts(store, c):
+    """Comptes officiels au format « companyfacts » : dépôt de l'État, SEC, puis filings.xbrl.org."""
+    if c.get("cik"):
+        mem = store.setdefault("sec", {}).setdefault(c["isin"], {})
+        if (mem.get("lu_le") or "") < (date.today() - timedelta(days=YAHOO_DAYS)).isoformat():
+            try:
+                f = B.get(f"https://data.sec.gov/api/xbrl/companyfacts/CIK{int(c['cik']):010d}.json").json()["facts"]
+                want = {(t, k) for lst in B.CONCEPTS.values() for t, k in lst}
+                keep = {}
+                for t, k in want:
+                    for u, L in ((f.get(t) or {}).get(k) or {}).get("units", {}).items():
+                        L = [{q: i.get(q) for q in ("start", "end", "val", "form", "filed")} for i in L if i.get("form") in B.ANNUAL_FORMS and i["end"] >= "2018"]
+                        if L: keep.setdefault(t, {}).setdefault(k, {"units": {}})["units"][u] = L
+                mem.update(lu_le=date.today().isoformat(), facts=keep)
+            except Exception as e: log(f"  ! SEC {c['name']} : {str(e)[:150]}")
+        if mem.get("facts"): return mem["facts"], "SEC"
+    mem = store.setdefault("dila", {}).setdefault(c["isin"], {})
+    if (mem.get("lu_le") or "") < (date.today() - timedelta(days=YAHOO_DAYS)).isoformat() and time_left():
+        try: mem.update(depots=dila_filings(c), lu_le=date.today().isoformat()); time.sleep(0.1)
+        except Exception as e: log(f"  ! dépôts AMF de {c['name']} : {str(e)[:150]}")
+    # Chaque rapport contient aussi l'exercice précédent : on ne télécharge que ceux qui apportent un exercice absent.
+    rep, facts, seen = mem.setdefault("rapports", {}), {}, set()
+    for x in mem.get("depots") or []:
+        y = int(x["filed"][:4] or 0)
+        if x["url"] not in rep and not ({y - 1, y} & seen) and time_left():
+            try:
+                rep[x["url"]] = [f for f in ixbrl_facts(B.get(x["url"], timeout=(10, 180)).content)]
+                time.sleep(0.1)
+            except zipfile.BadZipFile: rep[x["url"]] = []
+            except Exception as e: log(f"  ! rapport de {c['name']} ({x['filed']}) : {str(e)[:150]}"); continue
+        for con, u, a, b, v in rep.get(x["url"]) or []:
+            facts.setdefault(con, {"units": {}})["units"].setdefault(u, []).append({"start": a, "end": b, "val": v, "form": "20-F", "filed": x["filed"]})
+            if con.startswith("ProfitLoss") and a and 340 <= (B.pdate(b) - B.pdate(a)).days <= 380: seen.add(B.fy_of(B.pdate(b)))
+    if facts: return {"ifrs-full": facts}, "AMF"
+    f = load_esef(store, c["lei"]) if c.get("lei") and _fxo["ok"] else {}
+    return f, "filings.xbrl.org" if f else None
+
+_fxo = {"ok": True, "ko": 0}               # serveur souvent indisponible : abandon après 3 échecs de suite
+
 def refresh_index(store, leis):
     """Liste des rapports disponibles, par année de clôture (téléchargée seulement si elle a changé)."""
     idx = store.setdefault("index", {})
@@ -117,12 +213,13 @@ def refresh_index(store, leis):
         hdr = {"User-Agent": B.SEC_UA}
         if old.get("leis") == key and old.get("modified"): hdr["If-Modified-Since"] = old["modified"]
         try:
+            if not _fxo["ok"]: return
             r = B.requests.get(f"{FXO}/indexes/filings-{y}.json", headers=hdr, timeout=(10, 120))
             if r.status_code in (304, 404): continue
             r.raise_for_status()
             j = r.json()
         except Exception as e:
-            log(f"  ! Liste des rapports {y} indisponible ({e}) : version mémorisée conservée"); continue
+            log(f"  ! Liste des rapports {y} indisponible ({e}) : version mémorisée conservée"); _fxo["ko"] += 1; _fxo["ok"] = _fxo["ko"] < 3; continue
         ent = {i["id"]: (i.get("attributes") or {}).get("identifier") for i in j.get("included") or [] if i.get("type") == "entity"}
         found = {}
         for x in j.get("data") or []:
@@ -168,13 +265,14 @@ def load_esef(store, lei):
     facts, seen = {}, set()
     for end, x in sorted(filings.items(), reverse=True):
         fy = B.fy_of(B.pdate(end))
-        if (mem.get(end) or {}).get("id") != x["id"] and fy not in seen and time_left():
+        if (mem.get(end) or {}).get("id") != x["id"] and fy not in seen and time_left() and _fxo["ok"]:
             try:
                 url = x["url"] if x["url"].startswith("http") else FXO + x["url"]
                 if not url.startswith(FXO + "/"): raise ValueError("adresse inattendue")
-                mem[end] = {"id": x["id"], "facts": esef_facts(B.get(url, timeout=(10, 120)).json())}
-                time.sleep(0.3)
-            except Exception as e: log(f"  ! rapport {x['id']} illisible : {str(e)[:150]}")
+                mem[end] = {"id": x["id"], "facts": esef_facts(B.get(url, timeout=(10, 60), tries=1).json())}
+                time.sleep(0.3); _fxo["ko"] = 0
+            except Exception as e:
+                log(f"  ! rapport {x['id']} illisible : {str(e)[:150]}"); _fxo["ko"] += 1; _fxo["ok"] = _fxo["ko"] < 3
         for c, unit, a, b, v in (mem.get(end) or {}).get("facts") or []:
             facts.setdefault(c, {"units": {}})["units"].setdefault(unit, []).append(
                 {"start": a, "end": b, "val": v, "form": "20-F", "filed": x["filed"] or end})
@@ -182,8 +280,10 @@ def load_esef(store, lei):
     return {"ifrs-full": facts} if facts else {}
 
 # ------------------------------------------------------------------ 2. Yahoo Finance
-YF = {"revenue": "TotalRevenue", "net_income": "NetIncome", "op_income": "OperatingIncome", "cfo": "OperatingCashFlow",
-      "capex": "CapitalExpenditure", "dividends": "CashDividendsPaid", "eps": "DilutedEPS", "shares": "DilutedAverageShares",
+# Depuis fin 2026, Yahoo ne remplit plus TotalRevenue, DilutedEPS ni DilutedAverageShares : on lit OperatingRevenue et le
+# nombre d'actions en circulation à la clôture (hors autocontrôle) ; BPA = résultat net part du groupe / ces actions.
+YF = {"revenue": "OperatingRevenue", "net_income": "NetIncome", "_ni_common": "NetIncomeCommonStockholders", "op_income": "TotalOperatingIncomeAsReported",
+      "_op2": "OperatingIncome", "cfo": "OperatingCashFlow", "capex": "CapitalExpenditure", "dividends": "CashDividendsPaid", "shares": "OrdinarySharesNumber",
       "assets": "TotalAssets", "assets_cur": "CurrentAssets", "liab_cur": "CurrentLiabilities", "equity": "StockholdersEquity",
       "cash": "CashCashEquivalentsAndShortTermInvestments", "debt": "TotalDebt", "_lease": "CapitalLeaseObligations"}
 
@@ -212,7 +312,7 @@ def yahoo_market(sym):
 
 def yahoo_accounts(sym):
     """{'years': {exercice: {champ: valeur}}, 'shares': [date, n]} ; les comptes gardent leur devise."""
-    types = ["annual" + v for v in YF.values()] + ["quarterlyOrdinarySharesNumber", "annualOrdinarySharesNumber"]
+    types = ["annual" + v for v in YF.values()] + ["quarterlyOrdinarySharesNumber"]
     r = B.get(f"https://query1.finance.yahoo.com/ws/fundamentals-timeseries/v1/finance/timeseries/{sym}?type={','.join(types)}"
               f"&period1=1400000000&period2={int(time.time())}", ua=B.BROWSER_UA, timeout=(10, 30))
     years, shares, inv = {}, None, {"annual" + v: k for k, v in YF.items()}
@@ -223,13 +323,16 @@ def yahoo_accounts(sym):
             end, raw = v["asOfDate"], float(v["reportedValue"]["raw"])
             if t.endswith("OrdinarySharesNumber"):
                 if raw > 0 and (shares is None or end > shares[0]): shares = [end, raw]
-                continue
+                if t.startswith("quarterly"): continue
             y = years.setdefault(str(B.fy_of(B.pdate(end))), {"end": end})
             y[inv[t]] = raw
             if inv[t] in ("revenue", "net_income", "assets"): y["cur"] = v.get("currencyCode")
     for y in years.values():                # définition du site : dette hors loyers
         if y.get("debt") is not None: y["debt"] -= y.get("_lease") or 0
         if y.get("dividends") is not None: y["dividends"] = abs(y["dividends"])
+        if y.get("op_income") is None: y["op_income"] = y.get("_op2")
+        ni = y.get("_ni_common") if y.get("_ni_common") is not None else y.get("net_income")
+        if y.get("shares") and ni is not None: y["eps"] = ni / y["shares"]
     return {"years": years, "shares": shares}
 
 # ------------------------------------------------------------------ 2 bis. Google Finance (secours)
@@ -274,6 +377,14 @@ def merge(facts, ya):
         ok = [y for y in yy.values() if y.get("cur")]
         if not ok: return None
         cur = max(ok, key=lambda y: y["end"])["cur"]
+    # Le critère « rachats » compare des nombres d'actions entre eux : on ne mélange jamais deux définitions.
+    # Série officielle (diluées publiées, sinon résultat net / BPA dilué) si elle couvre 3 exercices, sinon série Yahoo.
+    off = {}
+    for y, h in H.items():
+        n = h["shares"] or (h["net_income"] / h["eps"] if h["eps"] and h["net_income"] and h["eps"] * h["net_income"] > 0 else None)
+        if n: off[y] = n
+    use_off = len(off) >= 3 and (not H or max(off) == max(H)) or not yy
+    for y, h in H.items(): h["shares"] = off.get(y) if use_off else None
     filled = {}
     last = max([*H, *(y for y, v in yy.items() if v.get("revenue") and v.get("net_income") is not None)], default=None)
     if last is None: return None
@@ -285,7 +396,7 @@ def merge(facts, ya):
             H[y] = {"end": v["end"], **{k: None for k in FIELDS}, "_debt_partielle": True, "_official": {}}
         h, got = H[y], []
         for k in FIELDS:
-            if v.get(k) is None: continue
+            if v.get(k) is None or (k == "shares" and use_off): continue
             if h.get(k) is None or (k == "debt" and h["_debt_partielle"]):
                 h[k] = v[k]; got.append(k)
                 if k == "debt": h["_debt_partielle"] = False
@@ -295,9 +406,6 @@ def merge(facts, ya):
         # Sans investissements connus, pas de FCF (on n'affiche pas le flux d'exploitation à sa place).
         h["fcf"] = h["cfo"] - abs(h["capex"]) if h["cfo"] is not None and h["capex"] is not None else None
         if h["_debt_partielle"]: h["debt"] = None
-        # Nombre d'actions diluées non publié : résultat net / BPA dilué (même règle que build.py).
-        if not h["shares"] and h["eps"] and h["net_income"] and h["eps"] * h["net_income"] > 0:
-            h["shares"] = h["net_income"] / h["eps"]
         if y == last:
             for k, lib in (("revenue", "chiffre d'affaires"), ("net_income", "résultat net")):
                 a, b = h["_official"].get(k), (yy.get(y) or {}).get(k)
@@ -305,7 +413,7 @@ def merge(facts, ya):
                     ecarts.append(f"{lib} FY{y} : rapport officiel {a/1e9:.2f} Md, Yahoo {b/1e9:.2f} Md (officiel retenu)")
         for k in ("_debt_partielle", "_official"): h.pop(k)
     if (date.today() - B.pdate(H[last]["end"])).days > MAX_FY_AGE: return None
-    out = {**(f or {}), "currency": cur, "last_fy": last, "hist": H}
+    out = {**(f or {}), "dei_shares": None, "dei_date": None, "currency": cur, "last_fy": last, "hist": H}
     return out, filled, ecarts
 
 def metrics(f, price, mcap):
@@ -342,6 +450,9 @@ def main():
     errors, missing = [], {}
     try: store = json.load(open(os.environ.get("PREV_COMPTES", ""), encoding="utf-8"))
     except Exception: store = {}
+    if store.get("version") != 2:
+        store = {"version": 2, **{k: store[k] for k in ("univers", "tickers", "fiches", "fx") if k in store}}
+        store["tickers"] = {k: v for k, v in store.get("tickers", {}).items() if v.get("ticker")}
     session, today = last_completed_session(), date.today().isoformat()
     comp = [resolve(c, store) for c in load_universe(cfg, store)]
     if len(comp) <= len(cfg["societes"]): errors.append("UE : liste des sociétés de Paris indisponible (CAC 40 seul)")
@@ -349,7 +460,6 @@ def main():
         if not c["ticker"]: missing[c["name"]] = "ticker introuvable"
     comp = sorted((c for c in comp if c["ticker"]), key=lambda c: not c.get("cac40"))     # CAC 40 lu en premier
     log(f"UE : {len(comp)} sociétés ({len(missing)} sans ticker) · dernière séance close à Paris : {session}")
-    refresh_index(store, {c["lei"] for c in comp if c.get("lei")})
 
     try:
         xml = B.get("https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml", ua="Mozilla/5.0 Stock-Ing", timeout=(10, 30)).text
@@ -379,6 +489,8 @@ def main():
         except Exception as e: fails += 1; log(f"  ! comptes Yahoo {t} : {str(e)[:150]} (version mémorisée utilisée si elle existe)")
         time.sleep(0.4)
 
+    etr = {c["lei"] for c in comp if c.get("lei") and not c.get("cik") and not c["isin"].startswith("FR")}
+    if etr: refresh_index(store, etr)
     for c in comp:
         t, lei = c["ticker"], c.get("lei")
         px, g, ya, flags = yp.get(t), goo.get(t), yahoo_mem.get(t) or {}, []
@@ -388,7 +500,10 @@ def main():
             if g: px = g; n_secours += 1
         elif g and abs(g["price"] / px["price"] - 1) > 0.03:
             flags.append(f"cours contradictoires : Yahoo {px['price']:.2f} €, Google {g['price']:.2f} € (Yahoo retenu)")
-        try: res = merge(load_esef(store, lei) if lei else {}, ya if ya.get("years") else None)
+        src_off = None
+        try:
+            facts, src_off = official_facts(store, c)
+            res = merge(facts, ya if ya.get("years") else None)
         except Exception as e: res = None; log(f"  ! comptes {t} : {type(e).__name__} {str(e)[:120]}")
         n_px += px is not None
         n_fund += res is not None; n_fund_cac += res is not None and bool(c.get("cac40"))
@@ -414,7 +529,7 @@ def main():
         if ya.get("echanges") is not None and ya["echanges"] < ILLIQUID_EUR:
             flags.append(f"peu liquide : environ {ya['echanges']/1000:.0f} k€ échangés par jour, revente difficile")
         rows.append({
-            "ticker": t, "isin": c["isin"], "lei": lei, "cik": None, "name": c["name"], "exchange": "Euronext Paris",
+            "ticker": t, "isin": c["isin"], "lei": lei, "cik": None, "name": c["name"], "exchange": {"AS": "Euronext Amsterdam (aussi cotée à Paris)", "BR": "Euronext Bruxelles (aussi cotée à Paris)"}.get(t[-2:], "Euronext Paris"),
             "sp500": False, "cac40": bool(c.get("cac40")), "sbf120": bool(c.get("sbf120")), "sector": c["sector"], "industry": c["industry"],
             "country": "", "sector_src": None, "fin_sic": c["fin"] or None, "rapport_url": c.get("rapport"),
             "price": B.r2(px["price"]), "price_currency": "EUR", "price_date": px["date"], "price_source": px["source"],
@@ -423,7 +538,7 @@ def main():
             "metrics": {k: (B.r2(v) if isinstance(v, float) else v) for k, v in r.items() if k != "mcap_calc" and not k.startswith("_")},
             "quality_fails": ev["quality"]["fails"], "quality_missing": ev["quality"]["missing"], "price_fails": ev["price"]["fails"],
             "checks": {**ev["quality"]["checks"], **ev["price"]["checks"]}, "lists": ev["lists"], "flag": " · ".join(flags) or None,
-            "accounts_src": {"officiel": sorted(y for y in f["hist"] if filled.get(y) != "tout"), "yahoo": sorted(y for y, v in filled.items() if v == "tout"),
+            "accounts_src": {"source": src_off, "officiel": sorted(y for y in f["hist"] if filled.get(y) != "tout"), "yahoo": sorted(y for y, v in filled.items() if v == "tout"),
                              "complete": {str(y): v for y, v in filled.items() if v and v != "tout"}},
             "hist": {str(y): {k: (B.r2(v, 0) if isinstance(v, float) and abs(v) > 1000 else B.r2(v, 3) if isinstance(v, float) else v)
                               for k, v in f["hist"][y].items()} for y in sorted(f["hist"])}})
@@ -448,7 +563,7 @@ def main():
             "coverage": {"prices": round(cov_p, 3), "fundamentals": round(cov_f, 3)}, "official_last_fy": n_off, "secours": {"source": "Google Finance", "n": n_secours},
             "skipped": {"total": len(missing), "par_motif": motifs, "motifs": missing},
             "composition": {k: v for k, v in cfg.items() if k not in ("societes", "_doc")},
-            "sources": ["data.gouv.fr — Liste des sociétés cotées sur la place de Paris (TempoGéo, Licence Ouverte 2.0)", "filings.xbrl.org (rapports ESEF)",
+            "sources": ["data.gouv.fr — Liste des sociétés cotées sur la place de Paris (TempoGéo, Licence Ouverte 2.0)", "info-financiere.gouv.fr (rapports annuels ESEF déposés à l'AMF, DILA)", "SEC EDGAR", "filings.xbrl.org",
                         "Yahoo Finance", "Google Finance (secours)", "BCE", "Wikidata / Wikipédia"],
             "criteria_version": B.CRIT["version"], "fx": {k: v for k, v in fx.items() if k != "taux"}, "errors": errors, "log": B.LOG[-80:]}
     for name, obj in (("screen", {"meta": meta, "rows": rows}), ("meta", meta), ("comptes", store)):
