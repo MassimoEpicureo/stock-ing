@@ -1,33 +1,28 @@
 """Diagnostic temporaire des sources UE (branche d'essai uniquement)."""
-import requests, time, json, io, csv, os
-B={"User-Agent":"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36"}
+import requests, time, json, io, os, zipfile
 U={"User-Agent":os.environ.get("SEC_USER_AGENT","Stock-Ing")}
-t=int(time.time())
-def show(j):
-    for x in j["timeseries"]["result"]:
-        k=x["meta"]["type"][0]; v=[(q["asOfDate"],q["reportedValue"]["raw"]) for q in x.get(k) or [] if q]
-        print("   ",k,v)
-base="annual%s"
-N="TotalRevenue OperatingRevenue CostOfRevenue GrossProfit TotalExpenses OperatingExpense EBIT EBITDA PretaxIncome TaxProvision InterestExpense NetIncome NetIncomeCommonStockholders NetIncomeContinuousOperations DilutedEPS BasicEPS NormalizedDilutedEPS DilutedAverageShares BasicAverageShares ShareIssued OrdinarySharesNumber OperatingIncome TotalOperatingIncomeAsReported NetPremiumsEarned".split()
-for s in ("MC.PA","AC.PA","BNP.PA","KO"):
-    for host,ex in (("query1",""),("query2","&symbol="+s)):
-        r=requests.get(f"https://{host}.finance.yahoo.com/ws/fundamentals-timeseries/v1/finance/timeseries/{s}?type={','.join(base%n for n in N)}{ex}&period1=1400000000&period2={t}",headers=B,timeout=30)
-        print("==",s,host,r.status_code)
-        if r.ok: show(r.json())
-        time.sleep(1)
-        if s!="MC.PA": break
-for ty in ("annualTotalRevenue","trailingTotalRevenue","quarterlyTotalRevenue"):
-    r=requests.get(f"https://query2.finance.yahoo.com/ws/fundamentals-timeseries/v1/finance/timeseries/MC.PA?type={ty}&period1=1400000000&period2={t}",headers=B,timeout=30); print("SEUL",ty,r.status_code,r.text[:700]); time.sleep(1)
-print("== filings.xbrl.org")
-S=requests.Session(); S.headers.update(U)
-for u in ("https://filings.xbrl.org/indexes/filings-2025.json","https://filings.xbrl.org/api/filings?page%5Bsize%5D=1","https://filings.xbrl.org/969500TPU5T3HA5D1F11/2024-12-31/ESEF/FR/0/bvi-2024-12-31-0-fr.json","https://filings.xbrl.org/indexes/filings-2025.json","https://filings.xbrl.org/2EULGUTUI56JI9SAL165/2024-12-31/ESEF/LU/0/mt-2024-12-31-en.json","https://filings.xbrl.org/indexes/filings-2021.json"):
+def g(u,**k):
     a=time.time()
-    try: r=S.get(u,timeout=(20,90)); print(u[24:90],r.status_code,len(r.content),r.headers.get("Server"),r.headers.get("Retry-After"),round(time.time()-a,1),"s")
-    except Exception as e: print(u[24:90],type(e).__name__,str(e)[:160],round(time.time()-a,1),"s")
-    time.sleep(5)
-print("== data.gouv.fr")
-x=requests.get("https://www.data.gouv.fr/api/1/datasets/r/fa2f5fa6-8f15-4b73-aae9-38d1ba0a19ba",headers=U,timeout=60).content.decode("utf-8-sig")
-R=[r for r in csv.DictReader(io.StringIO(x),delimiter=";" if x.split("\n",1)[0].count(";")>5 else ",") if r["mic"]=="XPAR"]
-print(len(R),{k:sum(bool(r[k]) for r in R) for k in ("lei","nb_actions","esef_date_cloture","esef_chiffre_affaires","esef_resultat_net_part_groupe","esef_lien_rapport","amf_rapport_annuel_url")})
-for r in R:
-    if r["isin_principal"] in ("FR0000121014","FR0000120404"): print({k:v for k,v in r.items() if k.startswith("esef") or k in("nb_actions","date_nb_actions","source_nb_actions")})
+    try: r=requests.get(u,headers=U,timeout=(20,120),**k); print("GET",u[:170],r.status_code,len(r.content),round(time.time()-a,1),"s"); return r
+    except Exception as e: print("ERR",u[:170],str(e)[:200])
+base=None
+for h in ("https://www.info-financiere.gouv.fr","https://info-financiere.gouv.fr","https://www.info-financiere.fr"):
+    r=g(h+"/api/explore/v2.1/catalog/datasets?limit=20")
+    if r is not None and r.ok:
+        base=h
+        for d in r.json()["results"]: print("DS",d["dataset_id"],d["metas"]["default"].get("records_count"),d["metas"]["default"].get("license"),[(f["name"],f["type"],f.get("label")) for f in d["fields"]])
+        break
+if base:
+    ds=r.json()["results"][0]["dataset_id"]
+    for q in ("IOG4E947OATN0KJYSD45","969500QZC2Q0TK11NV07"):
+        r=g(f"{base}/api/explore/v2.1/catalog/datasets/{ds}/records?where=%22{q}%22&limit=3"); print(r.text[:2500] if r is not None else "")
+for u in ("https://fr.ftp.opendatasoft.com/datadila/INFOFI/156/8888/01/FC156622038_20260331.xbri","https://fr.ftp.opendatasoft.com/datadila/INFOFI/142/8888/01/FC142621265_20260327.zip"):
+    r=g(u)
+    if r is not None and r.ok:
+        z=zipfile.ZipFile(io.BytesIO(r.content))
+        for i in z.infolist():
+            if not i.is_dir(): print("  ",i.filename,i.file_size)
+        x=next(i for i in z.infolist() if i.filename.lower().endswith((".xhtml",".html",".htm"))); t=z.read(x).decode("utf8","replace")
+        import re
+        for p in (r"<ix:nonFraction[^>]*ifrs-full:Revenue\"[^>]*>.{0,200}",r"<xbrli:context .{0,500}",r"<xbrli:unit .{0,200}",r"<ix:nonFraction[^>]*PurchaseOfProperty[^>]*>.{0,120}"):
+            print("   >>",[m[:420] for m in re.findall(p,t,re.S)[:2]])
