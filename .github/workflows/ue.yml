@@ -10,6 +10,7 @@ on:
   workflow_dispatch:
   push:
     branches: [ue]             # essais : publie sur « data-ue-test »
+    paths: [pipeline/ue.py, ue.json]
 
 permissions:
   contents: write

@@ -1,0 +1,16 @@
+name: Diagnostic UE (temporaire)
+on:
+  push:
+    branches: [ue]
+    paths: [pipeline/diag_ue.py]
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: {python-version: '3.12'}
+      - run: pip install -q requests && python pipeline/diag_ue.py
+        env:
+          SEC_USER_AGENT: ${{ secrets.SEC_USER_AGENT || 'Stock-Ing screener MassimoEpicureo@users.noreply.github.com' }}
