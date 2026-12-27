@@ -372,10 +372,12 @@ def google_quotes(sheet_id, session):
     for x in csv.DictReader(io.StringIO(txt)):
         day = (x.get("date") or "")[:10]
         # Séance suivante déjà commencée : la clôture voulue est celle « de la veille ».
-        p = num(x.get("cours")) if day == session.isoformat() else num(x.get("cloture_veille")) if day == nxt.isoformat() else None
+        # Petite valeur sans échange ce jour-là : son dernier cours (10 jours au plus) reste sa clôture, avec sa vraie date.
+        old = (session - timedelta(days=10)).isoformat() <= day < session.isoformat()
+        p = num(x.get("cours")) if day == session.isoformat() or old else num(x.get("cloture_veille")) if day == nxt.isoformat() else None
         if not p or p <= 0: continue
         sh, cap, last = num(x.get("actions")), num(x.get("capitalisation")), num(x.get("cours"))
-        out[x["ticker"]] = {"price": p, "date": session.isoformat(), "currency": x.get("devise"), "source": "Google Finance",
+        out[re.sub(r"\.(AS|BR)\.PA$", r".\1", x["ticker"])] = {"price": p, "date": day if old else session.isoformat(), "currency": x.get("devise"), "source": "Google Finance",
                             "shares": sh or (cap / last if cap and last else None)}
     return out
 
