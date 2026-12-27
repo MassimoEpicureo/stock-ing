@@ -10,9 +10,9 @@ Screener « qualité & prix » du marché américain (NYSE + Nasdaq, capitalisat
 | `pipeline/build.py` | Calcul quotidien : univers SEC, fondamentaux SEC (10-K / 20-F, `companyfacts.zip`), cours de clôture Nasdaq.com (secours Yahoo, datés par séance), étiquette S&P 500. |
 | `pipeline/nyse.py` | Calendrier des séances NYSE (jours fériés compris) : séance attendue, retard en séances. |
 | `.github/workflows/donnees.yml` | Tentative à 22h17 UTC du lundi au vendredi, puis rattrapages (01h17, 04h17, 07h17, 10h17 UTC). Chaque tentative s'arrête si la dernière séance close est déjà publiée. Publie `screen.json` sur la branche `data`. |
-| `cac40.json` | Composition du CAC 40 (à modifier si Euronext change l'indice). |
-| `pipeline/cac40.py` | Calcul du CAC 40 : rapports annuels ESEF (filings.xbrl.org), complétés par Yahoo Finance. Mêmes formules et seuils que les États-Unis. |
-| `.github/workflows/cac40.yml` | Se lance à la fin de chaque passage de la tâche américaine. Publie sur la branche `data-cac40`. |
+| `ue.json` | Réglages de l'interface UE : marchés suivis, composition du CAC 40, feuille Google de secours. |
+| `pipeline/ue.py` | Calcul UE (Euronext Paris) : liste data.gouv.fr, rapports annuels ESEF complétés par Yahoo Finance. Mêmes formules et seuils que les États-Unis. |
+| `.github/workflows/ue.yml` | Se lance à la fin de chaque passage de la tâche américaine. Publie sur la branche `data-ue`. |
 | `index.html` | Le site (GitHub Pages) : lit `screen.json` et `criteria.json`. Aucune clé, aucun appel API. |
 | `legacy/` | Ancienne version Finnhub, conservée pour référence. |
 

@@ -1,7 +1,7 @@
-name: Stock-Ing — CAC 40
+name: Stock-Ing — UE
 
 # Se lance tout seul à la fin de chaque passage de la tâche américaine, réussie ou non.
-# Publie sur une branche séparée (« data-cac40 ») : un problème ici ne touche jamais les données américaines.
+# Publie sur une branche séparée (« data-ue ») : un problème ici ne touche jamais les données américaines.
 on:
   workflow_run:
     workflows: ["Stock-Ing — Données quotidiennes (SEC)"]
@@ -9,22 +9,22 @@ on:
     branches: [main]
   workflow_dispatch:
   push:
-    branches: [cac40]          # essais : publie sur « data-cac40-test »
+    branches: [ue]             # essais : publie sur « data-ue-test »
 
 permissions:
   contents: write
   issues: write
 
 concurrency:
-  group: cac40
+  group: ue
   cancel-in-progress: false
 
 jobs:
-  cac40:
+  ue:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 120
     env:
-      TARGET: ${{ github.ref == 'refs/heads/main' && 'data-cac40' || 'data-cac40-test' }}
+      TARGET: ${{ github.ref == 'refs/heads/main' && 'data-ue' || 'data-ue-test' }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
@@ -34,31 +34,39 @@ jobs:
       - name: La dernière séance de Paris est-elle déjà publiée ?
         id: gate
         run: |
-          EXPECTED=$(python pipeline/cac40.py expected); PUBLISHED=""
+          EXPECTED=$(python pipeline/ue.py expected); PUBLISHED=""
           if git fetch -q --depth=1 origin "$TARGET"; then
             git show FETCH_HEAD:comptes.json > /tmp/comptes.json || true
             PUBLISHED=$(git show FETCH_HEAD:meta.json | python -c "import json,sys;print(json.load(sys.stdin)['session_date'])" || true)
           fi
+          # Première mise en production : on repart des rapports déjà lus pendant les essais.
+          if [ ! -s /tmp/comptes.json ] && git fetch -q --depth=1 origin data-ue-test; then git show FETCH_HEAD:comptes.json > /tmp/comptes.json || true; fi
           BUILD=true
           if [ "${{ github.event_name }}" = "workflow_run" ] && [ "$PUBLISHED" = "$EXPECTED" ]; then BUILD=false; fi
           echo "Séance attendue : $EXPECTED · publiée : ${PUBLISHED:-aucune} · calcul : $BUILD"
           echo "build=$BUILD" >> "$GITHUB_OUTPUT"
 
       - name: Construire les données
+        id: calcul
         if: steps.gate.outputs.build == 'true'
         env:
           PREV_COMPTES: /tmp/comptes.json
           SEC_USER_AGENT: ${{ secrets.SEC_USER_AGENT || 'Stock-Ing screener MassimoEpicureo@users.noreply.github.com' }}
-        run: pip install -q requests && python pipeline/cac40.py
+        run: pip install -q requests && python pipeline/ue.py
 
-      - name: Publier
-        if: steps.gate.outputs.build == 'true'
+      - name: Publier (en cas d'échec, seule la mémoire de travail est gardée, pour reprendre au passage suivant)
+        if: always() && steps.gate.outputs.build == 'true' && hashFiles('out/comptes.json') != ''
         run: |
-          mkdir -p /tmp/pub && cp out/screen.json out/meta.json out/comptes.json /tmp/pub/ && cd /tmp/pub
+          mkdir -p /tmp/pub && cp out/comptes.json /tmp/pub/
+          if [ "${{ steps.calcul.outcome }}" = "success" ]; then cp out/screen.json out/meta.json /tmp/pub/
+          elif git fetch -q --depth=1 origin "$TARGET"; then
+            for f in screen.json meta.json; do git show "FETCH_HEAD:$f" > "/tmp/pub/$f" 2>/dev/null || rm -f "/tmp/pub/$f"; done
+          fi
+          cd /tmp/pub
           git init -q -b "$TARGET"
           git config user.name  "stock-ing-bot"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -A && git commit -q -m "CAC 40 (généré le $(date -u +%Y-%m-%d))"
+          git add -A && git commit -q -m "UE (généré le $(date -u +%Y-%m-%d))"
           git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" "$TARGET"
 
       - name: Échec → alerte GitHub (e-mail), une par jour au plus
@@ -67,14 +75,14 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           KEY="cle-alerte: $(date -u +%Y-%m-%d)"
-          BODY="Les données du CAC 40 n'ont PAS été mises à jour (la version précédente reste en ligne). Prochain essai automatique au passage suivant.
+          BODY="Les données de l'interface UE n'ont PAS été mises à jour (la version précédente reste en ligne). Prochain essai automatique au passage suivant.
 
           Cause : $(cat out/errors.txt 2>/dev/null || echo 'erreur technique, voir le journal')
 
           Journal : ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           <!-- $KEY -->"
-          gh label create alerte-cac40 --color B60205 --force -R ${{ github.repository }} || true
-          OPEN=$(gh issue list -R ${{ github.repository }} --label alerte-cac40 --state open --json number --jq '.[0].number')
-          if [ -z "$OPEN" ]; then gh issue create -R ${{ github.repository }} --label alerte-cac40 --title "⚠️ Stock-Ing : CAC 40 non mis à jour" --body "$BODY"
+          gh label create alerte-ue --color B60205 --force -R ${{ github.repository }} || true
+          OPEN=$(gh issue list -R ${{ github.repository }} --label alerte-ue --state open --json number --jq '.[0].number')
+          if [ -z "$OPEN" ]; then gh issue create -R ${{ github.repository }} --label alerte-ue --title "⚠️ Stock-Ing : UE non mise à jour" --body "$BODY"
           elif ! gh issue view "$OPEN" -R ${{ github.repository }} --json body,comments --jq '.body, .comments[].body' | grep -qF "$KEY"; then
             gh issue comment "$OPEN" -R ${{ github.repository }} --body "$BODY"; fi

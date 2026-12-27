@@ -1,8 +1,10 @@
 {
-  "_doc": "Composition du CAC 40 : à modifier ici si Euronext change l'indice (révisions en mars, juin, septembre, décembre). « fin » = banque ou assurance (filtre du site). Secteurs attribués à la main sur les 12 libellés du site.",
+  "_doc": "Interface UE. « univers » : liste ouverte des sociétés cotées à Paris (data.gouv.fr, TempoGéo, Licence Ouverte 2.0), relue chaque semaine. « marches » : XPAR = Euronext Paris ; ajouter ALXP pour Euronext Growth (pas de rapport ESEF obligatoire). « societes » : les 40 du CAC 40, à modifier si Euronext change l'indice (mars, juin, septembre, décembre) ; leurs ticker et secteur priment sur ceux de Yahoo.",
   "composition_verifiee_le": "2026-12-27",
   "source": "Euronext, révision trimestrielle de décembre 2026 : aucun changement",
   "prochaine_revision": "2027-03",
+  "univers": "https://www.data.gouv.fr/api/1/datasets/r/fa2f5fa6-8f15-4b73-aae9-38d1ba0a19ba",
+  "marches": ["XPAR"],
   "secours_google": "1m8xFjwLCHyuxQOT6fmWVSU5p8h8Zh1kwrGVJqyNY1gk",
   "societes": [
     {"ticker": "SU.PA", "name": "Schneider Electric", "isin": "FR0000121972", "sector": "Industrials", "industry": "Équipements électriques", "fin": false},
