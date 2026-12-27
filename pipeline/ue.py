@@ -60,7 +60,8 @@ log = B.log
 # Balises IFRS propres aux rapports européens (ajoutées ici seulement : le calcul américain ne change pas).
 B.CONCEPTS["capex"].append(("ifrs-full", "PurchaseOfPropertyPlantAndEquipmentIntangibleAssetsOtherThanGoodwill"
                                          "InvestmentPropertyAndOtherNoncurrentAssets"))
-WANTED = {c for lst in B.CONCEPTS.values() for tax, c in lst if tax == "ifrs-full"}
+LEASES = "PaymentsOfLeaseLiabilitiesClassifiedAsFinancingActivities"
+WANTED = {LEASES} | {c for lst in B.CONCEPTS.values() for tax, c in lst if tax == "ifrs-full"}
 FXO = "https://filings.xbrl.org"
 DILA = "https://www.info-financiere.gouv.fr/api/explore/v2.1/catalog/datasets/flux-amf-new-prod/records"
 DILA_FILES = "https://fr.ftp.opendatasoft.com/datadila/"
@@ -149,7 +150,11 @@ def ixbrl_facts(data):
         for m in re.finditer(r"<(?:[\w-]+:)?nonFraction\b([^>]*)>(.*?)</(?:[\w-]+:)?nonFraction>", t, re.S):
             a = dict(re.findall(r"([\w:-]+)\s*=\s*[\"']([^\"']*)[\"']", m[1]))
             tax, _, concept = a.get("name", "").partition(":")
-            if tax != "ifrs-full" or concept not in WANTED or a.get("contextRef") not in ctx: continue
+            if a.get("contextRef") not in ctx: continue
+            if tax != "ifrs-full" or concept not in WANTED:
+                d0, d1 = ctx[a["contextRef"]]                     # autre balise : gardée si elle couvre un exercice, notée « ? »
+                if not d0 or not 340 <= (B.pdate(d1) - B.pdate(d0)).days <= 380 or a.get("sign") == "-": continue
+                concept = "?" + concept
             v = re.sub(r"\s", "", html.unescape(re.sub(r"<[^>]+>", "", m[2])))
             f = a.get("format", "").lower().replace("-", "")
             if "zero" in f or "nocontent" in f: num = 0.0
@@ -162,6 +167,7 @@ def ixbrl_facts(data):
             s0, s1 = ctx[a["contextRef"]]
             key = (concept, unit.get(a.get("unitRef"), ""), s0, s1)
             if key in seen: continue                                                  # première occurrence : états financiers
+            if concept[0] == "?" and (num < 1e5 or "/" in key[1] or key[1] == "shares"): continue
             seen.add(key); out.append([*key, num])
     return out
 
@@ -189,7 +195,7 @@ def official_facts(store, c):
     rep, facts, seen = mem.setdefault("rapports", {}), {}, set()
     for x in mem.get("depots") or []:
         y = int(x["filed"][:4] or 0)
-        if x["url"] not in rep and not ({y - 1, y} & seen) and time_left():
+        if x["url"] not in rep and y - 1 not in seen and time_left():
             try:
                 rep[x["url"]] = [f for f in ixbrl_facts(B.get(x["url"], timeout=(10, 180)).content)]
                 time.sleep(0.1)
@@ -362,27 +368,61 @@ def google_quotes(sheet_id, session):
 FIELDS = ["revenue", "net_income", "op_income", "cfo", "capex", "dividends", "eps", "shares",
           "assets", "assets_cur", "liab_cur", "equity", "cash", "debt"]
 
+def standardise_revenue(facts, ya):
+    """Chiffre d'affaires publié sous une étiquette non standard (Sanofi, banques, foncières…).
+    On retient la balise dont la valeur coïncide à 1 % près avec Yahoo sur au moins un exercice, et sans aucun désaccord ;
+    à défaut, le chiffre d'affaires de Yahoo complète le rapport officiel. Renvoie les exercices ainsi complétés."""
+    tax = facts.get("ifrs-full")
+    if not tax: return set()
+    yy = {int(k): v for k, v in ((ya or {}).get("years") or {}).items() if v.get("revenue")}
+    def annual(node):
+        return [(B.fy_of(B.pdate(i["end"])), u, i) for u, L in node["units"].items() for i in L
+                if "/" not in u and i.get("start") and 340 <= (B.pdate(i["end"]) - B.pdate(i["start"])).days <= 380]
+    have = {fy for c in ("Revenue", "RevenueFromContractsWithCustomers") if c in tax for fy, _, _ in annual(tax[c])}
+    ni = {fy: (u, i) for c in ("ProfitLossAttributableToOwnersOfParent", "ProfitLoss") if c in tax for fy, u, i in annual(tax[c])}
+    if set(ni) <= have: return set()
+    best = None
+    for c, node in tax.items():
+        if c[0] != "?": continue
+        hit = [abs(i["val"] / yy[fy]["revenue"] - 1) for fy, u, i in annual(node) if fy in yy and yy[fy].get("cur") == u]
+        if hit and max(hit) <= 0.01 and (best is None or len(hit) > best[0]): best = (len(hit), c)
+    if best:
+        for fy, u, i in annual(tax[best[1]]):
+            if fy not in have: tax.setdefault("Revenue", {"units": {}})["units"].setdefault(u, []).append(i)
+        have |= {fy for fy, _, _ in annual(tax[best[1]])}
+    done = set()
+    for fy, (u, i) in ni.items():
+        if fy not in have and fy in yy and yy[fy].get("cur") == u:
+            tax.setdefault("Revenue", {"units": {}})["units"].setdefault(u, []).append({**i, "val": yy[fy]["revenue"]}); done.add(fy)
+    return done
+
 def merge(facts, ya):
     """Le rapport officiel prime ; Yahoo ne remplit que les trous, et chaque champ complété est tracé."""
+    rev_yahoo = standardise_revenue(facts, ya) if facts else set()
     f = B.fundamentals(facts) if facts else None
     H = f["hist"] if f else {}
     cur = f["currency"] if f else None
     yy = {int(k): v for k, v in (ya or {}).get("years", {}).items()}
     if f:                                    # dette ESEF retenue seulement si part courante ET non courante connues
         lt, ct = B.series(facts, "debt_lt"), B.series(facts, "debt_cur")
+        B.CONCEPTS["_leases"] = [("ifrs-full", LEASES)]; ls = B.series(facts, "_leases")
         for y, h in H.items():
             h["_debt_partielle"] = not (y in lt and y in ct)
+            h["leases"] = abs(ls[y][0]) if y in ls else None
             h["_official"] = {k: h.get(k) for k in ("revenue", "net_income")}
     else:
         ok = [y for y in yy.values() if y.get("cur")]
         if not ok: return None
         cur = max(ok, key=lambda y: y["end"])["cur"]
     # Le critère « rachats » compare des nombres d'actions entre eux : on ne mélange jamais deux définitions.
-    # Série officielle (diluées publiées, sinon résultat net / BPA dilué) si elle couvre 3 exercices, sinon série Yahoo.
+    # Série officielle (actions diluées publiées) si elle couvre 3 exercices, sinon série Yahoo (en circulation à la clôture).
     off = {}
     for y, h in H.items():
-        n = h["shares"] or (h["net_income"] / h["eps"] if h["eps"] and h["net_income"] and h["eps"] * h["net_income"] > 0 else None)
-        if n: off[y] = n
+        n = h["shares"]
+        imp = h["net_income"] / h["eps"] if h["eps"] and h["net_income"] and h["eps"] * h["net_income"] > 0 else None
+        if n and imp:                        # actions parfois publiées en milliers ou en millions
+            n = next((n * k for k in (1, 1e3, 1e6) if 0.5 <= n * k / imp <= 2), None)
+        if n or (imp and not yy): off[y] = n or imp
     use_off = len(off) >= 3 and (not H or max(off) == max(H)) or not yy
     for y, h in H.items(): h["shares"] = off.get(y) if use_off else None
     filled = {}
@@ -393,18 +433,23 @@ def merge(facts, ya):
         new = y not in H
         if new:
             if not v.get("revenue") or v.get("net_income") is None: continue
-            H[y] = {"end": v["end"], **{k: None for k in FIELDS}, "_debt_partielle": True, "_official": {}}
+            H[y] = {"end": v["end"], **{k: None for k in FIELDS}, "leases": None, "_debt_partielle": True, "_official": {}}
         h, got = H[y], []
         for k in FIELDS:
             if v.get(k) is None or (k == "shares" and use_off): continue
             if h.get(k) is None or (k == "debt" and h["_debt_partielle"]):
-                h[k] = v[k]; got.append(k)
+                if k == "debt" and h.get(k): h[k] = max(h[k], v[k])     # Yahoo est parfois partiel (ex. Carrefour)
+                else: h[k] = v[k]
+                got.append(k)
                 if k == "debt": h["_debt_partielle"] = False
-        filled[y] = "tout" if new else got
+        filled[y] = "tout" if new else got + (["revenue"] if y in rev_yahoo else [])
     ecarts = []
     for y, h in H.items():
         # Sans investissements connus, pas de FCF (on n'affiche pas le flux d'exploitation à sa place).
         h["fcf"] = h["cfo"] - abs(h["capex"]) if h["cfo"] is not None and h["capex"] is not None else None
+        # IFRS 16 : le remboursement des loyers est classé en financement ; on le déduit, comme le font déjà les comptes
+        # américains pour leurs locations simples. Sinon le FCF des sociétés européennes serait flatté.
+        if h["fcf"] is not None and h.get("leases"): h["fcf"] -= h["leases"]
         if h["_debt_partielle"]: h["debt"] = None
         if y == last:
             for k, lib in (("revenue", "chiffre d'affaires"), ("net_income", "résultat net")):
@@ -450,8 +495,8 @@ def main():
     errors, missing = [], {}
     try: store = json.load(open(os.environ.get("PREV_COMPTES", ""), encoding="utf-8"))
     except Exception: store = {}
-    if store.get("version") != 2:
-        store = {"version": 2, **{k: store[k] for k in ("univers", "tickers", "fiches", "fx") if k in store}}
+    if store.get("version") != 3:
+        store = {"version": 3, **{k: store[k] for k in ("univers", "tickers", "fiches", "fx", "yahoo", "sec") if k in store}}
         store["tickers"] = {k: v for k, v in store.get("tickers", {}).items() if v.get("ticker")}
     session, today = last_completed_session(), date.today().isoformat()
     comp = [resolve(c, store) for c in load_universe(cfg, store)]
@@ -525,6 +570,11 @@ def main():
         if r.get("split_factor"): flags.append(f"nombre d'actions très différent du dernier rapport (facteur {r['split_factor']}) : vérifier PER et P/FCF")
         if str(r.get("valuation_note", "")).startswith("valorisation incohérente"): flags.append(r["valuation_note"])
         if not rate: flags.append(f"comptes en {f['currency']} : ratios de prix non calculés")
+        rv = [(y, f["hist"][y]["revenue"]) for y in sorted(f["hist"]) if y >= f["last_fy"] - 5]
+        jump = [b[0] for a, b in zip(rv, rv[1:]) if a[1] and b[1] and a[1] > 0 and b[1] / a[1] > 1.6]
+        if jump and mcap > 1e8: flags.append(f"chiffre d'affaires en hausse de plus de 60 % en {jump[-1]} : fusion, acquisition ou rebond à vérifier avant d'y voir de la croissance")
+        if not h.get("leases"): flags_info = "loyers non déduits du FCF (montant non publié séparément)"
+        else: flags_info = None
         if c["fin"]: flags.append("banque ou assurance : ROCE, current ratio, dette nette et FCF n'ont pas de sens ici")
         if ya.get("echanges") is not None and ya["echanges"] < ILLIQUID_EUR:
             flags.append(f"peu liquide : environ {ya['echanges']/1000:.0f} k€ échangés par jour, revente difficile")
@@ -538,7 +588,7 @@ def main():
             "metrics": {k: (B.r2(v) if isinstance(v, float) else v) for k, v in r.items() if k != "mcap_calc" and not k.startswith("_")},
             "quality_fails": ev["quality"]["fails"], "quality_missing": ev["quality"]["missing"], "price_fails": ev["price"]["fails"],
             "checks": {**ev["quality"]["checks"], **ev["price"]["checks"]}, "lists": ev["lists"], "flag": " · ".join(flags) or None,
-            "accounts_src": {"source": src_off, "officiel": sorted(y for y in f["hist"] if filled.get(y) != "tout"), "yahoo": sorted(y for y, v in filled.items() if v == "tout"),
+            "accounts_src": {"source": src_off, "note": flags_info, "officiel": sorted(y for y in f["hist"] if filled.get(y) != "tout"), "yahoo": sorted(y for y, v in filled.items() if v == "tout"),
                              "complete": {str(y): v for y, v in filled.items() if v and v != "tout"}},
             "hist": {str(y): {k: (B.r2(v, 0) if isinstance(v, float) and abs(v) > 1000 else B.r2(v, 3) if isinstance(v, float) else v)
                               for k, v in f["hist"][y].items()} for y in sorted(f["hist"])}})
